@@ -52,7 +52,7 @@
     <string name="library_stop_player">Закрыть плеер и сохранить позицию</string>
     <string name="import_book">Открыть файл книги</string>
     <string name="import_wait">Проверяем архив…</string>
-    <string name="import_ready">Книга сохранена. Можно читать и слушать без интернета.</string>
+    <string name="import_ready">Книга сохранена. Файлы из архива доступны без интернета.</string>
     <string name="import_hint">Выберите ZIP с каталогом и главами. Проверенная книга заменит текущую. Позиции неизменённых глав сохранятся. На время проверки потребуется место для второй копии.</string>
     <string name="select_zip">Выбрать ZIP</string>
     <string name="import_active">Закройте главу и плеер через «Файлы» и дождитесь завершения загрузки.</string>
