@@ -1,0 +1,22 @@
+<resources>
+    <string name="updates">Обновления</string>
+    <string name="updates_title">Буря · сборка %1$d</string>
+    <string name="update_notice">Доступно обновление «Бури»</string>
+    <string name="update_auto">Проверять GitHub при открытии раз в сутки</string>
+    <string name="update_check">Проверить</string>
+    <string name="update_download">Скачать</string>
+    <string name="update_install">Установить</string>
+    <string name="later">Позже</string>
+    <string name="update_found">На GitHub доступна сборка %1$d. Скачать APK (%2$.2f МиБ)?</string>
+    <string name="update_ready">Сборка %1$d загружена. Открыть системный установщик? Чтение и позиция записи сохранятся.</string>
+    <string name="update_busy">Проверка или загрузка уже идёт.</string>
+    <string name="update_checking">Проверяем обновления…</string>
+    <string name="update_private">Нет доступа к выпускам GitHub. Репозиторий может быть закрыт, лимит запросов исчерпан или выпуск ещё не опубликован.</string>
+    <string name="update_unavailable">Не удалось проверить выпуск. Проверьте соединение и повторите позже.</string>
+    <string name="update_current">У вас последняя доступная сборка.</string>
+    <string name="update_verifying">Проверяем APK…</string>
+    <string name="update_downloading">Загружаем и проверяем APK…</string>
+    <string name="update_invalid">Не удалось загрузить или проверить APK. Повторите проверку обновлений.</string>
+    <string name="update_allow">Разрешите установку из «Бури», затем снова нажмите «Установить».</string>
+    <string name="update_failed">Не удалось открыть установщик. Попробуйте ещё раз позже.</string>
+</resources>

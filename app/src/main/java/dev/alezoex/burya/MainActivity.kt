@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
+        Updates.attach(this) { home?.let { Updates.bindNotice(it.updateNotice) } }
         if (PlaybackService.running) connect()
         render()
     }
@@ -85,6 +86,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         foreground = false
+        Updates.detach(this)
         ui.removeCallbacks(tick)
         service?.onChange = null
         service = null
@@ -138,9 +140,12 @@ class MainActivity : Activity() {
         home = view
         val height = (resources.configuration.screenHeightDp * 0.515f).roundToInt().coerceIn(290, 495)
         view.hero.layoutParams.height = dp(height)
+        Updates.bindNotice(view.updateNotice)
+        view.updateNotice.setOnClickListener { Updates.show(this) }
         view.info.setOnClickListener {
             AlertDialog.Builder(this).setTitle(R.string.title)
                 .setMessage(getString(R.string.info_text, getString(R.string.author), book.description, book.voice))
+                .setNeutralButton(R.string.updates) { _, _ -> Updates.show(this) }
                 .setPositiveButton(R.string.done, null).show()
         }
         rows = book.chapters.map { chapter ->

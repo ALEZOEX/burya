@@ -41,8 +41,8 @@ android {
         applicationId = "dev.alezoex.burya"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = project.providers.gradleProperty("buryaVersionCode").getOrElse("1").toInt()
+        versionName = "0.${versionCode}"
     }
 
     compileOptions {

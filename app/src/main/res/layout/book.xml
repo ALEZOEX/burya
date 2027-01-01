@@ -68,6 +68,10 @@
                 android:background="@drawable/badge" android:paddingHorizontal="9dp"
                 android:paddingVertical="5dp" android:maxWidth="156dp"/>
         </LinearLayout>
+        <Button android:id="@+id/updateNotice" style="@style/Action"
+            android:layout_width="match_parent" android:layout_weight="0"
+            android:textColor="@color/ember_light" android:text="@string/update_notice"
+            android:visibility="gone"/>
         <LinearLayout android:id="@+id/chapters" android:orientation="vertical"
             android:layout_width="match_parent" android:layout_height="wrap_content"/>
     </LinearLayout>
