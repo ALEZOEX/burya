@@ -65,6 +65,10 @@ internal object Library {
     private val main = Handler(Looper.getMainLooper())
     var book = Book()
         private set
+    var replacing = false
+        private set
+    var notice = 0
+        private set
     var busy = false
         private set
     var removing = false
@@ -96,6 +100,7 @@ internal object Library {
     private fun start(removal: Boolean = false, block: () -> Unit) {
         if (busy) return
         busy = true
+        notice = 0
         removing = removal
         cancelled = false
         error = 0
@@ -115,13 +120,18 @@ internal object Library {
             } catch (_: IllegalArgumentException) {
                 R.string.library_invalid
             } catch (_: IOException) {
-                R.string.library_offline
+                if (replacing) R.string.import_error else R.string.library_offline
             } catch (_: Exception) {
                 R.string.library_failure
             }
             main.post {
-                error = if (cancelled) 0 else result
+                error = when {
+                    cancelled -> 0
+                    replacing && result != 0 -> R.string.import_error
+                    else -> result
+                }
                 busy = false
+                replacing = false
                 removing = false
                 transfer = null
                 observer?.invoke()
@@ -132,7 +142,7 @@ internal object Library {
     fun load(context: Context) {
         val app = context.applicationContext
         start {
-            val dir = app.noBackupFilesDir.resolve("book-1")
+            val dir = recoverBook(app.noBackupFilesDir)
             recoverDownloads(dir)
             val index = dir.resolve("book.json")
             val source = BookSource(app)
@@ -160,6 +170,61 @@ internal object Library {
             }
             if (source.embedded) fetch(source, loaded.chapters, null, save = true)
             main.post { book = loaded }
+        }
+    }
+
+    fun importZip(context: Context, uri: android.net.Uri) {
+        if (busy || playing != null || reading != null) return
+        replacing = true
+        val app = context.applicationContext
+        start {
+            var last = -500L
+            val stream = requireNotNull(app.contentResolver.openInputStream(uri))
+            val loaded = stream.use {
+                importBook(app.noBackupFilesDir, book, it, ::parseCatalog) { state ->
+                    if (cancelled) throw InterruptedIOException()
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - last >= 200) {
+                        last = now
+                        main.post {
+                            transfer = state
+                            observer?.invoke()
+                        }
+                    }
+                }
+            }
+            main.post {
+                book = loaded
+                notice = R.string.import_ready
+            }
+        }
+    }
+
+    fun refresh(context: Context) {
+        val app = context.applicationContext
+        start {
+            val dir = app.noBackupFilesDir.resolve("book-1")
+            val bytes = BookSource(app).read("book.json") {
+                with(UpdateSource) { it.readNBytesLimited(INDEX_LIMIT) }
+            }
+            val offered = parseCatalog(bytes, dir)
+            require(offered.includesExisting(book))
+            if (offered.chapters.size == book.chapters.size) {
+                main.post { notice = R.string.catalog_current }
+                return@start
+            }
+            val tmp = dir.resolve("book.json.part")
+            try {
+                tmp.writeBytes(bytes)
+                if (cancelled) return@start
+                check(tmp.renameTo(dir.resolve("book.json")))
+                main.post {
+                    book = offered
+                    notice = R.string.catalog_extended
+                }
+            } finally {
+                tmp.delete()
+            }
         }
     }
 

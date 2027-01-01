@@ -31,7 +31,7 @@ internal class LibraryControls(
     fun listen(chapter: Chapter) { chapter.audio?.let { use(chapter, it) } }
 
     private fun use(chapter: Chapter, file: BookFile) {
-        if (Library.removing) return
+        if (Library.removing || Library.replacing) return
         if (file.available) {
             requested = null
             file.touch()
@@ -62,6 +62,7 @@ internal class LibraryControls(
             }
         }
         view.storage.setOnClickListener { manage(book.chapters) }
+        view.importBook.setOnClickListener { screen.pickBook() }
     }
 
     fun bindRow(chapter: Chapter, row: ChapterBinding) {
@@ -90,6 +91,8 @@ internal class LibraryControls(
         if (status != null) view.loading.progress = (status.done * 1000 / status.size).toInt()
         view.libraryStatus.text = when {
             Library.error != 0 -> text(Library.error)
+            Library.notice != 0 -> text(Library.notice)
+            Library.replacing && status == null -> text(R.string.import_wait)
             status != null -> text(R.string.download_progress, status.chapter, size(status.done), size(status.size))
             Library.busy && Library.transfer == null && !empty -> text(R.string.library_saving)
             Library.busy -> text(if (empty) R.string.library_retrieving else R.string.library_wait)
@@ -105,6 +108,7 @@ internal class LibraryControls(
         })
         view.obtain.isEnabled = !empty || !Library.busy
         view.storage.isEnabled = !Library.busy
+        view.importBook.isEnabled = !Library.busy
     }
 
     fun displayRow(c: Chapter, row: ChapterBinding, active: Boolean, position: Long) {
@@ -174,6 +178,9 @@ internal class LibraryControls(
         val files = chapters.flatMap { it.files }
         val scope = if (chapters.size == 1) chapters.single().title else text(R.string.files)
         val menu = mutableListOf<Pair<String, () -> Unit>>()
+        if (chapters.size == book.chapters.size) {
+            menu += text(R.string.check_new) to { Library.refresh(screen) }
+        }
         val current = Library.playing
         if (current != null && current in chapters) {
             menu += text(R.string.library_stop_player) to {
