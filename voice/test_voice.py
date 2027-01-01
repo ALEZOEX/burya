@@ -190,6 +190,27 @@ class VoiceTests(unittest.TestCase):
             self.assemble([1, 2])
         self.assertEqual(extra.read_text(), "Это другой черновик")
 
+    def test_vox_plan_never_falls_back_to_another_voice_or_a_stale_mix(self):
+        plan = self.one.with_suffix(".vox.json")
+        plan.write_text("[]")
+        with patch("book.render") as synth, self.assertRaisesRegex(ValueError, "vox.py"):
+            self.assemble([2])
+        synth.assert_not_called()
+        self.wav(self.one)
+        wav = self.one.with_suffix(".wav")
+        files = {"sourceSha256": self.one, "planSha256": plan, "wavSha256": wav}
+        timeline = self.one.with_suffix(".timeline.json")
+        timeline.write_text(json.dumps({k: book.digest_for(v) for k, v in files.items()}))
+        self.assertEqual(self.assemble([2])["chapters"][0]["durationMs"], 100)
+        for file in files.values():
+            old = file.read_bytes()
+            file.write_bytes(old + b" ")
+            with self.subTest(file=file), self.assertRaisesRegex(ValueError, "vox.py"):
+                self.assemble([2])
+            file.write_bytes(old)
+        wav.unlink()
+        self.assertEqual(self.assemble([1, 2])["chapters"][0]["durationMs"], 0)
+
     def test_zip_starts_with_catalogue_and_only_lists_public_assets(self):
         self.wav(self.one)
         self.assemble([2])

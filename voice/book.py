@@ -66,6 +66,21 @@ def digest_for(path: Path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def check_vox(source: Path, audio: Path):
+    """Never silently export a different voice or an older edit of a directed chapter."""
+    plan = source.with_suffix(".vox.json")
+    if not plan.exists():
+        return
+    timeline = source.with_suffix(".timeline.json")
+    message = f"Соберите актуальную озвучку через voice/vox.py для {source.name}"
+    if not timeline.is_file() or not audio.is_file():
+        raise ValueError(message)
+    info = json.loads(timeline.read_bytes())
+    expected = {"sourceSha256": source, "planSha256": plan, "wavSha256": audio}
+    if not isinstance(info, dict) or any(info.get(k) != digest_for(v) for k, v in expected.items()):
+        raise ValueError(message)
+
+
 def package_book(folder: Path, output: Path):
     """Export only the files named by the catalogue. Never zip the whole working directory."""
     if (
@@ -150,6 +165,7 @@ def compile_book(source: Path, dest: Path, speaker: str, silent: set[int]):
             audio_hash = ""
             if n not in silent:
                 existing = source / audio.name
+                check_vox(original, existing)
                 if existing.is_file():
                     shutil.copyfile(existing, audio)
                     voices.append("Локальная запись")
