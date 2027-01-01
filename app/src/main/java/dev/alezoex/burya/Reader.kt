@@ -39,7 +39,10 @@ class Reader(
         view.type.setOnClickListener { chooseFont() }
         view.kicker.text = activity.getString(R.string.chapter_label, chapter.number, book.edition)
         view.heading.text = chapter.title
-        val content = try {
+        val content = if (!chapter.hasText) {
+            view.type.visibility = View.INVISIBLE
+            activity.getString(R.string.audio_only)
+        } else try {
             book.text(chapter)
         } catch (_: IOException) {
             activity.getString(R.string.missing_text)
@@ -142,7 +145,7 @@ class Reader(
     }
 
     fun save() {
-        if (!restoring) progress.saveReading(chapter, anchor())
+        if (!restoring && chapter.hasText) progress.saveReading(chapter, anchor())
     }
 
     private fun applyType(offset: Int) {

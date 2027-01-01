@@ -4,9 +4,9 @@ plugins {
     id("com.android.application")
 }
 
-val bookAssets = rootProject.layout.projectDirectory.dir(
-    providers.gradleProperty("bookDir").getOrElse("local/book")
-)
+val customBook = providers.gradleProperty("bookDir")
+val bookAssets = rootProject.layout.projectDirectory.dir(customBook.getOrElse("out/book"))
+val embedDebugBook = customBook.isPresent
 
 val verifyBook by tasks.registering {
     val directory = bookAssets.asFile
@@ -30,7 +30,9 @@ val verifyBook by tasks.registering {
     }
 }
 
-tasks.named("preBuild") { dependsOn(verifyBook) }
+if (embedDebugBook) {
+    tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyBook) }
+}
 
 android {
     namespace = "dev.alezoex.burya"
@@ -50,7 +52,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    sourceSets["main"].assets.directories.add(bookAssets.asFile.absolutePath)
+    // A release must be safe to distribute even on a workstation with a personal book.
+    if (embedDebugBook) sourceSets["debug"].assets.directories.add(bookAssets.asFile.absolutePath)
     androidResources { noCompress += "wav" }
 
     buildTypes {

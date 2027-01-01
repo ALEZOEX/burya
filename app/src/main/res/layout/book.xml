@@ -39,7 +39,7 @@
                     android:textSize="16sp" android:textColor="@color/paper" android:text="@string/author"/>
             </LinearLayout>
         </FrameLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/actions" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingHorizontal="24dp" android:layout_marginTop="8dp"
             android:baselineAligned="false">
             <Button android:id="@+id/listen" style="@style/Action" android:layout_weight="1.25"
@@ -57,7 +57,32 @@
                 android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
                 android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp"/>
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/libraryPanel" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:paddingHorizontal="24dp" android:paddingTop="16dp">
+            <TextView android:id="@+id/emptyTitle" style="@style/Heading"
+                android:textSize="25sp" android:layout_marginBottom="10dp" android:text="@string/library_empty"/>
+            <TextView android:id="@+id/libraryStatus" style="@style/Caption"
+                android:textSize="15sp" android:layout_width="match_parent"
+                android:lineSpacingMultiplier="1.25" android:text="@string/library_intro"/>
+            <ProgressBar android:id="@+id/loading" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="5dp"
+                android:layout_marginTop="14dp" android:visibility="gone"
+                android:max="1000" android:progressTint="@color/ember"
+                android:progressBackgroundTint="@color/line"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="14dp" android:baselineAligned="false">
+                <Button android:id="@+id/obtain" style="@style/Action" android:background="@drawable/primary"
+                    android:layout_weight="1.45" android:textColor="@color/ink"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMaxTextSize="16sp" android:layout_height="50dp"
+                    android:text="@string/library_check" android:maxLines="1"/>
+                <Button android:id="@+id/storage" style="@style/Action"
+                    android:text="@string/files" android:textColor="@color/paper"
+                    android:layout_height="50dp" android:visibility="gone"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/section" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginHorizontal="24dp" android:layout_marginTop="29dp"
             android:layout_marginBottom="8dp" android:gravity="center_vertical">
             <TextView android:layout_width="0dp" android:layout_weight="1"
@@ -71,6 +96,11 @@
         <Button android:id="@+id/updateNotice" style="@style/Action"
             android:layout_width="match_parent" android:layout_weight="0"
             android:textColor="@color/ember_light" android:text="@string/update_notice"
+            android:visibility="gone"/>
+        <Button android:id="@+id/range" style="@style/Action"
+            android:layout_width="match_parent" android:layout_weight="0"
+            android:gravity="start|center_vertical" android:paddingHorizontal="24dp"
+            android:drawableEnd="@drawable/ic_arrow" android:textColor="@color/ember_light"
             android:visibility="gone"/>
         <LinearLayout android:id="@+id/chapters" android:orientation="vertical"
             android:layout_width="match_parent" android:layout_height="wrap_content"/>

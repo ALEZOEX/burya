@@ -40,7 +40,10 @@ class PlaybackService : MediaSessionService() {
     private lateinit var progress: Progress
     private var deadline = 0L
     var chapter: Chapter? = null
-        private set
+        private set(value) {
+            field = value
+            Library.playing = value
+        }
     var onChange: (() -> Unit)? = null
 
     val playing get() = player.playWhenReady && player.playbackState != Player.STATE_ENDED
@@ -133,7 +136,7 @@ class PlaybackService : MediaSessionService() {
         chapter?.let { progress.saveAudio(it, position) }
     }
 
-    fun stopOther(next: Chapter) {
+    fun stopOther(next: Chapter?) {
         if (chapter == null || chapter == next) return
         player.pause()
         checkpoint()
@@ -160,7 +163,7 @@ class PlaybackService : MediaSessionService() {
                 .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
                 .build()
             val item = MediaItem.Builder().setMediaId(next.id)
-                .setUri("asset:///${next.id}.wav").setMediaMetadata(metadata).build()
+                .setUri(android.net.Uri.fromFile(requireNotNull(next.audio).path)).setMediaMetadata(metadata).build()
             val start = playbackStart(progress.position(next), next.durationMs)
             chapter = next
             player.setMediaItem(item, start)

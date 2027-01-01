@@ -1,28 +1,32 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="vertical" android:layout_width="match_parent"
-    android:layout_height="wrap_content" android:paddingHorizontal="24dp"
-    android:background="?android:attr/selectableItemBackground" android:focusable="true">
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingHorizontal="24dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:minHeight="86dp" android:gravity="center_vertical" android:paddingVertical="11dp">
+        android:layout_marginTop="10dp" android:gravity="center_vertical">
         <TextView android:id="@+id/number" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:minWidth="43dp" android:textSize="17sp"
+            android:layout_height="wrap_content" android:minWidth="36dp" android:textSize="16sp"
             android:fontFeatureSettings="tnum" android:textColor="@color/ember_light"
             android:fontFamily="sans-serif-medium"/>
-        <LinearLayout android:orientation="vertical" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginEnd="8dp">
-            <TextView android:id="@+id/chapterTitle" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:textSize="17sp"
-                android:fontFamily="sans-serif-medium" android:textColor="@color/text"/>
-            <TextView android:id="@+id/chapterMeta" style="@style/Time"
-                android:layout_marginTop="5dp" android:gravity="center_vertical"/>
-            <ProgressBar android:id="@+id/audioProgress" style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent" android:layout_height="3dp"
-                android:layout_marginTop="6dp" android:progressTint="@color/ember"
-                android:progressBackgroundTint="@color/line" android:importantForAccessibility="no"
-                android:visibility="gone"/>
-        </LinearLayout>
-        <ImageButton android:id="@+id/rowPlay" android:contentDescription="@string/play" style="@style/Icon" android:src="@drawable/ic_play"
-            android:padding="13dp" android:background="@drawable/round_ghost"/>
+        <TextView android:id="@+id/chapterTitle" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:textSize="17sp"
+            android:fontFamily="sans-serif-medium" android:textColor="@color/text"/>
+        <ImageButton android:id="@+id/more" style="@style/Icon"
+            android:src="@drawable/ic_more" android:contentDescription="@string/files"/>
+    </LinearLayout>
+    <TextView android:id="@+id/chapterMeta" style="@style/Time"
+        android:layout_width="match_parent" android:gravity="center_vertical"/>
+    <ProgressBar android:id="@+id/audioProgress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="3dp"
+        android:layout_marginTop="5dp" android:progressTint="@color/ember"
+        android:progressBackgroundTint="@color/line" android:importantForAccessibility="no"
+        android:visibility="gone"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="9dp" android:layout_marginBottom="14dp" android:baselineAligned="false">
+        <Button android:id="@+id/rowRead" style="@style/ChapterAction"
+            android:drawableStart="@drawable/ic_book" android:text="@string/read"/>
+        <Space android:layout_width="10dp" android:layout_height="1dp"/>
+        <Button android:id="@+id/rowPlay" style="@style/ChapterAction"
+            android:drawableStart="@drawable/ic_play" android:text="@string/play"/>
     </LinearLayout>
     <View style="@style/Line"/>
 </LinearLayout>

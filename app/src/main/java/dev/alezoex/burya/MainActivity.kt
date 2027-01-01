@@ -21,7 +21,29 @@ import dev.alezoex.burya.databinding.ChapterBinding
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
-    private val book by lazy { Book(assets) }
+    private val book get() = Library.book
+    private var displayed: Book? = null
+    private var pageIndex = 0
+    private var resumeChapter = 0
+    private val library by lazy { LibraryControls(this, ::open, ::listen) { service?.stopOther(null) } }
+    private val changed: () -> Unit = {
+        if (displayed !== book) {
+            val restore = book.chapters.getOrNull(resumeChapter - 1)
+            if (restore?.accessible == true) {
+                displayed = book
+                resumeChapter = 0
+                open(restore)
+            } else showBook()
+        }
+        home?.let { library.display(it) }
+        if (!Library.busy) {
+            if (reader != null && Library.error != 0) {
+                Toast.makeText(this, Library.error, Toast.LENGTH_LONG).show()
+            }
+            library.complete()
+        }
+        render()
+    }
     private val progress by lazy { Progress(this) }
     private val ui = Handler(Looper.getMainLooper())
     private var home: BookBinding? = null
@@ -60,19 +82,23 @@ class MainActivity : Activity() {
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::back
             )
         }
-        val number = if (intent.action == PlaybackService.OPEN_PLAYER) progress.lastListened
+        resumeChapter = if (intent.action == PlaybackService.OPEN_PLAYER) progress.lastListened
                      else progress.openChapter
-        if (number != 0) open(book.chapter(number)) else showBook()
+        showBook()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == PlaybackService.OPEN_PLAYER) open(book.chapter(progress.lastListened))
+        if (intent.action == PlaybackService.OPEN_PLAYER) {
+            resumeChapter = progress.lastListened
+            book.chapters.getOrNull(resumeChapter - 1)?.takeIf { it.accessible }?.let(::open)
+        }
     }
 
     override fun onStart() {
         super.onStart()
         foreground = true
+        Library.attach(this, changed)
         Updates.attach(this) { home?.let { Updates.bindNotice(it.updateNotice) } }
         if (PlaybackService.running) connect()
         render()
@@ -86,6 +112,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         foreground = false
+        Library.detach(changed)
         Updates.detach(this)
         ui.removeCallbacks(tick)
         service?.onChange = null
@@ -135,38 +162,61 @@ class MainActivity : Activity() {
         reader = null
         requested = null
         pendingTimer = 0
-        progress.openChapter = 0
+        Library.reading = null
+        displayed = book
+        if (book.chapters.isNotEmpty()) progress.openChapter = 0
         val view = BookBinding.inflate(layoutInflater)
         home = view
-        val height = (resources.configuration.screenHeightDp * 0.515f).roundToInt().coerceIn(290, 495)
+        val fraction = if (book.chapters.isEmpty()) 0.59f else 0.445f
+        val height = (resources.configuration.screenHeightDp * fraction).roundToInt().coerceIn(280, 525)
         view.hero.layoutParams.height = dp(height)
         Updates.bindNotice(view.updateNotice)
         view.updateNotice.setOnClickListener { Updates.show(this) }
         view.info.setOnClickListener {
             AlertDialog.Builder(this).setTitle(R.string.title)
-                .setMessage(getString(R.string.info_text, getString(R.string.author), book.description, book.voice))
+                .setMessage(if (book.chapters.isEmpty()) getString(R.string.empty_info) else
+                    getString(R.string.info_text, getString(R.string.author), book.description, book.voice))
                 .setNeutralButton(R.string.updates) { _, _ -> Updates.show(this) }
                 .setPositiveButton(R.string.done, null).show()
         }
-        rows = book.chapters.map { chapter ->
-            val row = ChapterBinding.inflate(layoutInflater, view.chapters, true)
-            row.number.text = chapter.id.takeLast(2)
-            row.chapterTitle.text = chapter.title
-            row.root.setOnClickListener { open(chapter) }
-            row.root.contentDescription = getString(R.string.read_chapter, chapter.number, chapter.title)
-            row.rowPlay.setOnClickListener { listen(chapter) }
-            row.rowPlay.visibility = if (chapter.hasAudio) View.VISIBLE else View.GONE
-            row.audioProgress.max = chapter.durationMs.toInt().coerceAtLeast(1)
-            chapter to row
+        // The ScrollView keeps at most 20 chapter layouts, even for a large catalog.
+        val pages = book.chapters.chunked(20)
+        fun bindPage(index: Int) {
+            pageIndex = index
+            view.chapters.removeAllViews()
+            rows = pages[index].map { chapter ->
+                val row = ChapterBinding.inflate(layoutInflater, view.chapters, true)
+                library.bindRow(chapter, row)
+                chapter to row
+            }
         }
+        if (pages.isNotEmpty()) bindPage(pageIndex.coerceAtMost(pages.lastIndex))
+        if (pages.size > 1) {
+            val labels = pages.map { page ->
+                getString(R.string.range_label, page.first().number, page.last().number, book.chapters.size)
+            }
+            view.range.visibility = View.VISIBLE
+            view.range.text = labels[pageIndex]
+            view.range.setOnClickListener {
+                AlertDialog.Builder(this).setTitle(R.string.contents)
+                    .setItems(labels.toTypedArray()) { _, i ->
+                        bindPage(i)
+                        view.range.text = labels[i]
+                        render()
+                        view.root.post { view.root.scrollTo(0, view.range.top) }
+                    }.show()
+            }
+        }
+        library.bind(view)
+        library.display(view)
         view.edition.text = book.edition
-        view.read.setOnClickListener { open(book.chapter(progress.lastRead)) }
+        view.read.setOnClickListener { library.read(book.chapter(progress.lastRead)) }
         view.listen.setOnClickListener {
             val selected = service?.chapter ?: book.chapter(progress.lastListened)
-            val target = if (selected.hasAudio) selected else book.chapters.firstOrNull { it.hasAudio }
-            target?.let(::listen)
+            val target = if (selected.audio != null) selected else book.chapters.firstOrNull { it.audio != null }
+            target?.let(library::listen)
         }
-        if (book.chapters.none { it.hasAudio }) {
+        if (book.chapters.none { it.audio != null }) {
             view.listen.visibility = View.GONE
             view.actionGap.visibility = View.GONE
         }
@@ -183,7 +233,10 @@ class MainActivity : Activity() {
     }
 
     private fun open(chapter: Chapter) {
-        if (reader?.chapter == chapter) return
+        if (!chapter.accessible || reader?.chapter == chapter) return
+        resumeChapter = 0
+        pageIndex = (chapter.number - 1) / 20
+        Library.reading = chapter
         reader?.save()
         reader = null
         home = null
@@ -195,7 +248,12 @@ class MainActivity : Activity() {
         val next = book.chapters.getOrNull(chapter.number)
         val page = Reader(this, book, chapter, progress, next,
             onBack = ::showBook,
-            onNext = { if (next != null) open(next) else showBook() },
+            onNext = { when {
+                next == null -> showBook()
+                chapter.hasText -> library.read(next)
+                next.audio != null -> library.listen(next)
+                else -> library.read(next)
+            } },
             onToggle = { start(chapter) },
             onSeek = { pos ->
                 val active = service
@@ -242,7 +300,7 @@ class MainActivity : Activity() {
             val pos = if (current == it.chapter) music.position else progress.position(it.chapter)
             it.update(pos, current == it.chapter && playing, timer)
         }
-        home?.let { view ->
+        home?.takeIf { book.chapters.isNotEmpty() }?.let { view ->
             val selected = current ?: book.chapter(progress.lastListened).takeIf { it.hasAudio }
                 ?: book.chapters.firstOrNull { it.hasAudio } ?: book.chapters.first()
             val pos = progress.position(selected)
@@ -260,17 +318,7 @@ class MainActivity : Activity() {
             rows.forEach { (c, row) ->
                 val active = playing && current == c
                 val p = if (current == c) music.position else progress.position(c)
-                row.rowPlay.setImageResource(if (active) R.drawable.ic_pause else R.drawable.ic_play)
-                row.rowPlay.contentDescription = if (active) getString(R.string.pause)
-                    else getString(R.string.listen_chapter, c.number, c.title)
-                row.chapterMeta.text = when {
-                    !c.hasAudio -> getString(R.string.no_audio)
-                    p >= c.durationMs -> getString(R.string.finished)
-                    p > 0 -> getString(R.string.progress, formatTime(p), formatTime(c.durationMs + 500))
-                    else -> formatTime(c.durationMs + 500)
-                }
-                row.audioProgress.visibility = if (p in 1 until c.durationMs) View.VISIBLE else View.GONE
-                row.audioProgress.progress = p.toInt()
+                library.displayRow(c, row, active, p)
             }
         }
         if (foreground && (playing || music?.remaining?.let { it > 0 } == true)) {

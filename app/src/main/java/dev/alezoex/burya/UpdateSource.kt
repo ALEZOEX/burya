@@ -26,7 +26,7 @@ internal object UpdateSource {
         release
     }
 
-    private fun InputStream.readNBytesLimited(limit: Int): ByteArray {
+    internal fun InputStream.readNBytesLimited(limit: Int): ByteArray {
         val bytes = ByteArray(limit + 1)
         var offset = 0
         while (offset < bytes.size) {
@@ -45,6 +45,12 @@ internal object UpdateSource {
     }
 
     // The public GitHub download URL normally issues one redirect to a signed CDN URL.
+    fun <T> bookFile(name: String, read: (InputStream) -> T): T {
+        require(name == "book.json" || name.matches(Regex("""[0-9]{3}\.(txt|wav)""")))
+        val url = URI("https://github.com/ALEZOEX/burya/releases/download/book-1/$name")
+        return request(url, true, read)
+    }
+
     private fun <T> request(uri: URI, allowRedirect: Boolean, read: (InputStream) -> T): T {
         val connection = uri.toURL().openConnection() as HttpsURLConnection
         try {

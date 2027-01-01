@@ -1,48 +1,33 @@
 package dev.alezoex.burya
 
 import android.content.Context
-import android.content.res.AssetManager
-import org.json.JSONObject
-import java.io.IOException
 import java.util.Locale
 
 data class Chapter(
     val number: Int,
     val title: String,
     val durationMs: Long,
-    val audioKey: String,
-    val textKey: String,
+    val text: BookFile,
+    val audio: BookFile?,
 ) {
-    val id: String get() = number.toString().padStart(3, '0')
-    val hasAudio: Boolean get() = durationMs > 0
+    val id get() = number.toString().padStart(3, '0')
+    val audioKey get() = audio?.sha?.take(16).orEmpty()
+    val textKey get() = text.sha.take(16)
+    val hasAudio get() = audio?.available == true
+    val hasText get() = text.available
+    val accessible get() = hasAudio || hasText
+    val files get() = listOfNotNull(text, audio)
 }
 
-/** Audio stays in the APK. Only the current chapter's text is read. */
-class Book(private val assets: AssetManager) {
-    private val index = JSONObject(assets.open("book.json").bufferedReader().use { it.readText() })
-    val edition: String = index.getString("edition")
-    val description: String = index.getString("description")
-    val voice: String = index.getString("voice")
-    val chapters: List<Chapter> = index.getJSONArray("chapters").let { chapters ->
-        List(chapters.length()) { i ->
-            val item = chapters.getJSONObject(i)
-            val n = item.getInt("number")
-            val duration = item.getLong("durationMs")
-            val file = n.toString().padStart(3, '0') + ".wav"
-            val present = duration > 0L && try {
-                assets.openFd(file).use { it.length > 44L }
-            } catch (_: IOException) {
-                false
-            }
-            Chapter(n, item.getString("title"), if (present) duration else 0,
-                item.getString("audioKey"), item.getString("textKey"))
-        }
-    }
-
-    fun text(chapter: Chapter): String = assets.open("${chapter.id}.txt")
-        .bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-
-    fun chapter(number: Int) = chapters.firstOrNull { it.number == number } ?: chapters.first()
+class Book(
+    val edition: String = "",
+    val description: String = "",
+    val voice: String = "",
+    val chapters: List<Chapter> = emptyList(),
+) {
+    val files = chapters.flatMap { it.files }
+    fun text(chapter: Chapter): String = chapter.text.path.readText(Charsets.UTF_8).trim()
+    fun chapter(number: Int) = chapters.getOrNull(number - 1) ?: chapters.first()
 }
 
 /** Text anchors survive a re-recording. An edited text gets a fresh anchor. */
