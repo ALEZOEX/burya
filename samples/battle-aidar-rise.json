@@ -1,0 +1,25 @@
+{
+  "1": {"text":"До рассв+ета остав+алось мин+ут пять. На скл+оне, по ту ст+орону ущ+елья, Л+и-Ф+эн разгляд+ел *п+ервый* снег.", "intensity":2, "gain_db":-1},
+  "2": {"text":"Сл+ушай… А мы ведь *так* и не съ+ездили туд+а на л+ыжах.", "intensity":2, "pause_ms":385, "gain_db":-0.6},
+  "3": {"text":"Отв+ета он не дожд+ался.", "pitch":-5, "pause_ms":465, "gain_db":-1.7},
+  "4": {"parts":[
+    {"text":"*Спр+ава*!", "pitch":39, "rate":105, "pause_ms":105, "gain_db":3.3},
+    {"text":"<prosody pitch=\"+28%\" rate=\"108%\">Л+и-Ф+эн,</prosody> <prosody pitch=\"+43%\" rate=\"101%\">*спр+ава*!</prosody>", "pause_ms":0, "gain_db":3.9}
+  ]},
+  "5": {"parts":[
+    {"text":"Он рван+ул рыч+аг на себ+я.", "pitch":11, "rate":111, "pause_ms":15, "gain_db":1.0},
+    {"text":"*Уд+ар* пришёлся в плеч+о.", "pitch":17, "rate":105, "pause_ms":30, "gain_db":1.65},
+    {"text":"<prosody pitch=\"+12%\" rate=\"110%\">Маш+ину разверн+уло,</prosody> <prosody pitch=\"+18%\" rate=\"113%\">швырн+уло на бок</prosody> <prosody pitch=\"+23%\" rate=\"110%\">и потащ+ило к *обр+ыву*.</prosody>", "pause_ms":0, "gain_db":2.1}
+  ]},
+  "6": {"parts":[
+    {"text":"*Держ+ись*!", "pitch":41, "rate":103, "gain_db":5.1, "pause_ms":0},
+    {"text":"Я теб+я *в+ытащу*!", "pitch":28, "rate":108, "gain_db":4.3, "pause_ms":0}
+  ]},
+  "7": {"parts":[
+    {"text":"Трос *натян+улся*.", "pitch":12, "rate":106, "intensity":2, "gain_db":1.1, "pause_ms":100},
+    {"text":"Ещё сек+унда…", "pitch":6, "rate":91, "gain_db":-0.2, "pause_ms":80},
+    {"text":"И всё ст+ихло.", "pitch":-6, "rate":92, "gain_db":-2.7, "pause_ms":655}
+  ]},
+  "8": {"text":"В на+ушниках кт+о-то тяжел+о дыш+ал. Пот+ом разд+ался знак+омый г+олос.", "tempo":0.96, "gain_db":-1.6, "pause_ms":900},
+  "9": {"text":"Так что там… Насчёт *л+ыж*?", "intensity":2, "tempo":0.98, "gain_db":-1.1, "pause_ms":500}
+}
