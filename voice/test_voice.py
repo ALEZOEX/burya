@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZIP_STORED, ZipFile
 
 import numpy as np
 
@@ -188,6 +189,26 @@ class VoiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.assemble([1, 2])
         self.assertEqual(extra.read_text(), "Это другой черновик")
+
+    def test_zip_starts_with_catalogue_and_only_lists_public_assets(self):
+        self.wav(self.one)
+        self.assemble([2])
+        (self.dest / "notes.json").write_text("правки редактора")
+        package = self.root / "offline.zip"
+        book.package_book(self.dest, package)
+        with ZipFile(package) as archive:
+            self.assertEqual(archive.namelist(), ["book.json", "001.txt", "001.wav", "002.txt"])
+            self.assertTrue(all(f.compress_type == ZIP_STORED for f in archive.infolist()))
+            for name in archive.namelist():
+                self.assertEqual(archive.read(name), (self.dest / name).read_bytes())
+        before = package.read_bytes()
+        text = self.dest / "001.txt"
+        text.write_bytes(b"x" * text.stat().st_size)
+        with self.assertRaises(ValueError):
+            book.package_book(self.dest, package)
+        self.assertEqual(package.read_bytes(), before)
+        with self.assertRaises(ValueError):
+            book.package_book(self.dest, self.dest / "hidden.zip")
 
     def test_bad_second_audio_does_not_publish_partial_chapter(self):
         self.wav(self.one)

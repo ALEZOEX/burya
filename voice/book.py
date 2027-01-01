@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import wave
 from pathlib import Path
+from zipfile import ZIP_STORED, ZipFile
 
 from render import RATE, ROOT, SPEAKERS, render
 
@@ -48,7 +49,7 @@ def read_config(source: Path):
     if (
         not isinstance(titles, list)
         or not 1 <= len(titles) <= MAX_CHAPTERS
-        or not all(isinstance(title, str) and title.strip() for title in titles)
+        or not all(isinstance(title, str) and 1 <= len(title.strip()) <= 200 for title in titles)
     ):
         raise ValueError(f"В book.json нужен список из 1–{MAX_CHAPTERS} заголовков")
     for key in ("edition", "description", "voice"):
@@ -63,6 +64,47 @@ def read_config(source: Path):
 def digest_for(path: Path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def package_book(folder: Path, output: Path):
+    """Export only the files named by the catalogue. Never zip the whole working directory."""
+    if (
+        output.suffix.lower() != ".zip"
+        or output.is_symlink()
+        or folder.resolve() in output.resolve().parents
+    ):
+        raise ValueError("Для книги нужен отдельный файл .zip вне каталога глав")
+    index = folder / "book.json"
+    if index.is_symlink() or index.stat().st_size > 512 * 1024:
+        raise ValueError("Некорректный файл book.json")
+    data = index.read_bytes()
+    meta = json.loads(data)
+    chapters = meta.get("chapters", [])
+    if meta.get("format") != "burya-1" or not 1 <= len(chapters) <= MAX_CHAPTERS:
+        raise ValueError("Сначала подготовьте каталог глав")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+        tmp = Path(work) / "export.zip"
+        with ZipFile(tmp, "w", compression=ZIP_STORED) as archive:
+            archive.writestr("book.json", data)
+            for n, chapter in enumerate(chapters, 1):
+                if chapter.get("number") != n:
+                    raise ValueError("Нарушена нумерация глав")
+                for field, ext in (("text", "txt"), ("audio", "wav")):
+                    if field == "audio" and chapter["durationMs"] == 0:
+                        continue
+                    path = folder / f"{n:03}.{ext}"
+                    if path.is_symlink() or path.stat().st_size != chapter[field + "Bytes"]:
+                        raise ValueError(f"Проверьте файл {path.name}")
+                    digest = hashlib.sha256()
+                    with path.open("rb") as source, archive.open(path.name, "w") as asset:
+                        while chunk := source.read(1024 * 1024):
+                            digest.update(chunk)
+                            asset.write(chunk)
+                    if digest.hexdigest() != chapter[field + "Sha256"]:
+                        raise ValueError(f"После сборки изменился {path.name}")
+        tmp.replace(output)
+    print(output, "—", output.stat().st_size, "байт")
 
 
 def duration_ms(path: Path):
@@ -184,10 +226,14 @@ if __name__ == "__main__":
     inputs.add_argument("source", type=Path, nargs="?", help="Каталог с book.json, 001.txt и т. д.")
     inputs.add_argument("--demo", action="store_true", help="Две пробные сцены из samples")
     parser.add_argument("--dest", type=Path)
+    parser.add_argument("--zip", type=Path, help="Один файл с главами для импорта на телефоне")
     parser.add_argument("--speaker", default="aidar", choices=SPEAKERS)
     parser.add_argument("--no-audio", type=int, action="append", default=[], metavar="N")
     args = parser.parse_args()
+    dest = args.dest or ROOT / ("local/demo" if args.demo else "local/book")
     if args.demo:
-        compile_demo(args.dest or ROOT / "local/demo", args.speaker, set(args.no_audio))
+        compile_demo(dest, args.speaker, set(args.no_audio))
     else:
-        compile_book(args.source, args.dest or ROOT / "local/book", args.speaker, set(args.no_audio))
+        compile_book(args.source, dest, args.speaker, set(args.no_audio))
+    if args.zip:
+        package_book(dest, args.zip)
