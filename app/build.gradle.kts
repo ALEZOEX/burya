@@ -1,0 +1,71 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id("com.android.application")
+}
+
+val bookAssets = rootProject.layout.projectDirectory.dir(
+    providers.gradleProperty("bookDir").getOrElse("local/book")
+)
+
+val verifyBook by tasks.registering {
+    val directory = bookAssets.asFile
+    val index = directory.resolve("book.json")
+    doLast {
+        check(index.isFile) {
+            "Отсутствует $index. Перед сборкой подготовьте книгу по инструкции в README.md."
+        }
+        val book = JsonSlurper().parse(index, "UTF-8") as Map<*, *>
+        val chapters = book["chapters"] as? List<*>
+        check(!chapters.isNullOrEmpty()) { "В $index нет глав" }
+        chapters.forEachIndexed { index, chapter ->
+            check((chapter as? Map<*, *>)?.get("number") == index + 1) {
+                "Пронумеруйте главы по порядку, начиная с 1."
+            }
+            val text = directory.resolve((index + 1).toString().padStart(3, '0') + ".txt")
+            check(text.isFile && text.length() > 0) {
+                "Отсутствует или пуст текст главы: $text. Подготовьте книгу по инструкции в README.md."
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(verifyBook) }
+
+android {
+    namespace = "dev.alezoex.burya"
+    compileSdk = 36
+    buildFeatures { viewBinding = true }
+
+    defaultConfig {
+        applicationId = "dev.alezoex.burya"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets["main"].assets.directories.add(bookAssets.asFile.absolutePath)
+    androidResources { noCompress += "wav" }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+}
+
+dependencies {
+    val media3 = "1.11.1"
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-session:$media3")
+    testImplementation("junit:junit:4.13.2")
+}

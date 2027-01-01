@@ -1,0 +1,12 @@
+<resources>
+    <color name="ink">#101217</color>
+    <color name="panel">#1B1E25</color>
+    <color name="line">#30333C</color>
+    <color name="text">#F8F6F1</color>
+    <color name="paper">#E7E3DB</color>
+    <color name="muted">#B3B6BF</color>
+    <color name="ember">#FF8355</color>
+    <color name="ember_light">#FFAA7D</color>
+    <color name="tint">#23FF8656</color>
+    <color name="bar">#535660</color>
+</resources>

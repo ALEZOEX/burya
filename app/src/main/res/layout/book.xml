@@ -1,0 +1,74 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bookScroll"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:scrollbars="none" android:overScrollMode="ifContentScrolls">
+    <LinearLayout android:id="@+id/bookPage" android:orientation="vertical"
+        android:layout_gravity="center_horizontal" android:paddingBottom="24dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <FrameLayout android:id="@+id/hero" android:layout_width="match_parent"
+            android:layout_height="406dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+                android:src="@drawable/cover" android:scaleType="centerCrop"
+                android:importantForAccessibility="no"/>
+            <View android:layout_width="match_parent" android:layout_height="match_parent"
+                android:background="@drawable/hero_shade"/>
+            <LinearLayout android:id="@+id/coverToolbar" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:paddingHorizontal="12dp"
+                android:paddingTop="8dp" android:gravity="center_vertical">
+                <ImageView android:layout_width="42dp" android:layout_height="42dp"
+                    android:src="@drawable/ic_orbit" android:importantForAccessibility="no"/>
+                <TextView android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:textSize="16sp"
+                    android:layout_marginStart="5dp" android:letterSpacing="0.19"
+                    android:shadowRadius="6" android:shadowColor="#99000000"
+                    android:textStyle="bold" android:textColor="@color/text" android:text="@string/brand"/>
+                <ImageButton style="@style/Icon" android:id="@+id/info"
+                    android:src="@drawable/ic_info" android:contentDescription="@string/info"/>
+            </LinearLayout>
+            <LinearLayout android:orientation="vertical" android:layout_gravity="bottom"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingHorizontal="24dp" android:paddingBottom="15dp">
+                <TextView style="@style/Heading" android:id="@+id/bookTitle"
+                    android:text="@string/title" android:shadowRadius="10"
+                    android:shadowDy="1" android:shadowColor="#CC101217"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="23sp"
+                    android:autoSizeMaxTextSize="39sp" android:autoSizeStepGranularity="1sp"
+                    android:maxLines="1" android:gravity="bottom" android:layout_height="62dp"/>
+                <TextView style="@style/Caption" android:layout_marginTop="6dp"
+                    android:textSize="16sp" android:textColor="@color/paper" android:text="@string/author"/>
+            </LinearLayout>
+        </FrameLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="24dp" android:layout_marginTop="8dp"
+            android:baselineAligned="false">
+            <Button android:id="@+id/listen" style="@style/Action" android:layout_weight="1.25"
+                android:text="@string/play" android:background="@drawable/primary"
+                android:textColor="@color/ink" android:drawableStart="@drawable/ic_play"
+                android:drawableTint="@color/ink" android:drawablePadding="4dp"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+                android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp"
+                android:maxLines="1"/>
+            <Space android:id="@+id/actionGap" android:layout_width="12dp" android:layout_height="1dp"/>
+            <Button android:id="@+id/read" style="@style/Action"
+                android:text="@string/read" android:background="@drawable/secondary"
+                android:textColor="@color/text" android:drawableStart="@drawable/ic_book"
+                android:drawablePadding="4dp" android:maxLines="1"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+                android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="24dp" android:layout_marginTop="29dp"
+            android:layout_marginBottom="8dp" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:text="@string/contents"
+                android:textSize="21sp" android:textColor="@color/text" android:textStyle="bold"/>
+            <TextView android:id="@+id/edition" style="@style/Caption"
+                android:layout_marginStart="8dp" android:textSize="12sp" android:textColor="@color/ember_light"
+                android:background="@drawable/badge" android:paddingHorizontal="9dp"
+                android:paddingVertical="5dp" android:maxWidth="156dp"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/chapters" android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">Буря</string>
+    <string name="brand">БУРЯ</string>
+    <string name="title">Мобильная буря</string>
+    <string name="author">Skeleton Wizard</string>
+    <string name="info">О книге и записи</string>
+    <string name="play">Слушать</string>
+    <string name="resume">Продолжить</string>
+    <string name="pause">Пауза</string>
+    <string name="read">Читать</string>
+    <string name="contents">Оглавление</string>
+    <string name="read_chapter">Читать главу %1$d. %2$s</string>
+    <string name="listen_chapter">Слушать главу %1$d. %2$s</string>
+    <string name="reader_settings">Настройки чтения</string>
+    <string name="text_size">Размер текста</string>
+    <string name="serif">С засечками</string>
+    <string name="sans">Без засечек</string>
+    <string name="done">Готово</string>
+    <string name="rewind">Назад на 15 секунд</string>
+    <string name="forward">Вперёд на 15 секунд</string>
+    <string name="playback">Позиция аудио</string>
+    <string name="speed">Скорость</string>
+    <string name="timer">Таймер сна</string>
+    <string name="off">Выключен</string>
+    <string name="minutes">%1$d мин</string>
+    <string name="no_audio">Только текст</string>
+    <string name="missing_audio">Запись недоступна. Можно продолжить чтение.</string>
+    <string name="missing_text">Не удалось открыть текст главы.</string>
+    <string name="failed">Не удалось запустить плеер. Попробуйте ещё раз.</string>
+    <string name="finished">Прослушано</string>
+    <string name="progress">%1$s из %2$s</string>
+    <string name="number">15</string>
+    <string name="letters">Аа</string>
+    <string name="chapter_label">Глава %1$d  ·  %2$s</string>
+    <string name="info_text">%1$s\n\n%2$s\n\n%3$s</string>
+    <string name="choice_value">%1$s, %2$s</string>
+</resources>
