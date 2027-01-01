@@ -1,5 +1,6 @@
 """Fast offline checks. No model download, inference, network or microphone required."""
 
+import hashlib
 import io
 import json
 import tempfile
@@ -151,6 +152,42 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(silent["voice"], "Только текст")
         self.assertFalse(list(self.dest.glob("*.wav")))
         self.assertEqual((self.dest / self.one.name).read_text(), self.one.read_text())
+
+    def test_catalogue_has_checksums_for_independent_downloads(self):
+        self.wav(self.one)
+        first, second = self.assemble([2])["chapters"]
+        for item in (first, second):
+            for kind, suffix in (("text", "txt"), ("audio", "wav")):
+                path = self.dest / f"{item['number']:03}.{suffix}"
+                raw = path.read_bytes() if path.exists() else b""
+                digest = hashlib.sha256(raw).hexdigest() if raw else ""
+                self.assertEqual(item[kind + "Key"], digest[:16])
+                self.assertEqual(item[kind + "Bytes"], len(raw))
+                self.assertEqual(item[kind + "Sha256"], digest)
+        self.assertEqual(second["audioBytes"], 0)
+        self.assertNotEqual(first["audioBytes"], 0)
+
+    def test_growing_and_shortening_a_serial_keeps_only_listed_files(self):
+        index = self.source / "book.json"
+        index.write_text(json.dumps({"titles": ["Начало"]}))
+        self.assertEqual(len(self.assemble([1])["chapters"]), 1)
+        (self.source / "003.txt").write_text("Завтра.\n")
+        index.write_text(json.dumps({"titles": ["Начало", "Вторая", "Третья"]}))
+        self.assertEqual(len(self.assemble([1, 2, 3])["chapters"]), 3)
+        self.assertTrue((self.dest / "003.txt").exists())
+        index.write_text(json.dumps({"titles": ["Начало"]}))
+        self.assemble([1])
+        self.assertEqual({f.name for f in self.dest.iterdir()}, {"book.json", "001.txt"})
+        with self.assertRaises(ValueError):
+            self.assemble([1, 2])
+
+    def test_unlisted_chapter_is_never_treated_as_stale_output(self):
+        self.assemble([1, 2])
+        extra = self.dest / "003.txt"
+        extra.write_text("Это другой черновик")
+        with self.assertRaises(ValueError):
+            self.assemble([1, 2])
+        self.assertEqual(extra.read_text(), "Это другой черновик")
 
     def test_bad_second_audio_does_not_publish_partial_chapter(self):
         self.wav(self.one)

@@ -1,4 +1,4 @@
-"""Prepare the two offline chapters consumed by the Android prototype."""
+"""Build the Android chapter catalogue and local assets from a private source folder."""
 
 import argparse
 import hashlib
@@ -11,6 +11,8 @@ from pathlib import Path
 from render import RATE, ROOT, SPEAKERS, render
 
 DEFAULT_TITLES = ["Путь «Солнца»", "Мечты и реальность"]
+MAX_CHAPTERS = 999
+MIB = 1024 * 1024
 
 
 def verify_destination(source: Path, dest: Path):
@@ -18,14 +20,23 @@ def verify_destination(source: Path, dest: Path):
         raise ValueError("Выберите отдельный каталог для файлов APK")
     if not dest.exists() or (dest.is_dir() and not any(dest.iterdir())):
         return
-    expected = {"book.json", "001.wav", "002.wav", "001.txt", "002.txt"}
-    if not dest.is_dir() or any(
-        f.name not in expected or f.is_symlink() or not f.is_file() for f in dest.iterdir()
-    ):
-        raise ValueError(f"В {dest} есть посторонние файлы")
     index = dest / "book.json"
-    if not index.is_file() or json.loads(index.read_text()).get("format") != "burya-1":
+    if not index.is_file() or index.is_symlink():
         raise ValueError(f"В {dest} уже есть файлы. Выберите другой каталог.")
+    previous = json.loads(index.read_text())
+    if not isinstance(previous, dict) or previous.get("format") != "burya-1":
+        raise ValueError(f"В {dest} нет подготовленной книги")
+    chapters = previous.get("chapters", [])
+    if not isinstance(chapters, list) or not 1 <= len(chapters) <= MAX_CHAPTERS:
+        raise ValueError("Не удалось проверить старое оглавление")
+    expected = {"book.json"}
+    for n, chapter in enumerate(chapters, 1):
+        expected.add(f"{n:03}.txt")
+        if chapter.get("durationMs", 0) > 0:
+            expected.add(f"{n:03}.wav")
+    if any(f.name not in expected or f.is_symlink() or not f.is_file() for f in dest.iterdir()):
+        raise ValueError(f"В {dest} есть посторонние файлы")
+    return expected
 
 
 def read_config(source: Path):
@@ -36,10 +47,10 @@ def read_config(source: Path):
     titles = config.get("titles", DEFAULT_TITLES)
     if (
         not isinstance(titles, list)
-        or len(titles) != 2
+        or not 1 <= len(titles) <= MAX_CHAPTERS
         or not all(isinstance(title, str) and title.strip() for title in titles)
     ):
-        raise ValueError("В book.json ожидаются два заголовка")
+        raise ValueError(f"В book.json нужен список из 1–{MAX_CHAPTERS} заголовков")
     for key in ("edition", "description", "voice"):
         if key in config and (not isinstance(config[key], str) or not config[key].strip()):
             raise ValueError(f"В поле {key} ожидается непустая строка")
@@ -49,9 +60,9 @@ def read_config(source: Path):
     return config
 
 
-def key_for(path: Path):
+def digest_for(path: Path):
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()[:16]
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def duration_ms(path: Path):
@@ -68,9 +79,10 @@ def duration_ms(path: Path):
 
 
 def compile_book(source: Path, dest: Path, speaker: str, silent: set[int]):
-    verify_destination(source, dest)
+    old_files = verify_destination(source, dest) or set()
     config = read_config(source)
-    if not silent <= {1, 2} or speaker not in SPEAKERS:
+    titles = config.get("titles", DEFAULT_TITLES)
+    if not silent <= set(range(1, len(titles) + 1)) or speaker not in SPEAKERS:
         raise ValueError("Проверьте номера глав и голос")
     dest.parent.mkdir(exist_ok=True, parents=True)
     # Validate both chapters in staging before touching the current book.
@@ -79,16 +91,21 @@ def compile_book(source: Path, dest: Path, speaker: str, silent: set[int]):
         model = None
         chapters = []
         voices = []
-        for n, title in enumerate(config.get("titles", DEFAULT_TITLES), 1):
+        for n, title in enumerate(titles, 1):
             original = source / f"{n:03}.txt"
+            if original.stat().st_size > 4 * MIB:
+                raise ValueError(f"Текст {original.name} больше 4 МиБ")
             body = original.read_text(encoding="utf-8-sig").strip()
             if not body:
                 raise ValueError(f"Пустой текст в {original}")
             text_path = work / original.name
             text_path.write_text(body + "\n", encoding="utf-8")
+            if text_path.stat().st_size > 4 * MIB:
+                raise ValueError(f"Текст {original.name} больше 4 МиБ")
+            text_hash = digest_for(text_path)
             audio = work / f"{n:03}.wav"
             ms = 0
-            key = ""
+            audio_hash = ""
             if n not in silent:
                 existing = source / audio.name
                 if existing.is_file():
@@ -101,14 +118,20 @@ def compile_book(source: Path, dest: Path, speaker: str, silent: set[int]):
                     )
                     voices.append("Silero · " + speaker.capitalize())
                 ms = duration_ms(audio)
-                key = key_for(audio)
+                if audio.stat().st_size > 512 * MIB:
+                    raise ValueError(f"Запись {audio.name} больше 512 МиБ")
+                audio_hash = digest_for(audio)
             chapters.append(
                 {
                     "number": n,
                     "title": title,
                     "durationMs": ms,
-                    "audioKey": key,
-                    "textKey": key_for(text_path),
+                    "audioKey": audio_hash[:16],
+                    "textKey": text_hash[:16],
+                    "audioBytes": audio.stat().st_size if audio_hash else 0,
+                    "textBytes": text_path.stat().st_size,
+                    "audioSha256": audio_hash,
+                    "textSha256": text_hash,
                 }
             )
         voice = config.get("voice", " / ".join(dict.fromkeys(voices))) if voices else "Только текст"
@@ -120,16 +143,18 @@ def compile_book(source: Path, dest: Path, speaker: str, silent: set[int]):
             "sources": config.get("sources", []),
             "chapters": chapters,
         }
-        (work / "book.json").write_text(
-            json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        catalog = json.dumps(index, ensure_ascii=False, separators=(",", ":")) + "\n"
+        if len(catalog.encode("utf-8")) > 512 * 1024:
+            raise ValueError("Оглавление больше 512 КиБ")
+        (work / "book.json").write_text(catalog, encoding="utf-8")
         dest.mkdir(exist_ok=True)
+        obsolete = old_files - {f.name for f in work.iterdir()}
         for asset in work.iterdir():
             if asset.suffix != ".json":
                 asset.replace(dest / asset.name)
-        for n in silent:
-            (dest / f"{n:03}.wav").unlink(missing_ok=True)
         (work / "book.json").replace(dest / "book.json")
+        for name in obsolete:
+            (dest / name).unlink(missing_ok=True)
     print(dest, "—", index["edition"])
 
 
@@ -154,13 +179,13 @@ def compile_demo(dest: Path, speaker: str, silent: set[int]):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Подготовить две главы для «Бури»")
+    parser = argparse.ArgumentParser(description="Подготовить главы для «Бури»")
     inputs = parser.add_mutually_exclusive_group(required=True)
-    inputs.add_argument("source", type=Path, nargs="?", help="Каталог с 001.txt и 002.txt")
+    inputs.add_argument("source", type=Path, nargs="?", help="Каталог с book.json, 001.txt и т. д.")
     inputs.add_argument("--demo", action="store_true", help="Две пробные сцены из samples")
     parser.add_argument("--dest", type=Path)
     parser.add_argument("--speaker", default="aidar", choices=SPEAKERS)
-    parser.add_argument("--no-audio", type=int, action="append", choices=[1, 2], default=[])
+    parser.add_argument("--no-audio", type=int, action="append", default=[], metavar="N")
     args = parser.parse_args()
     if args.demo:
         compile_demo(args.dest or ROOT / "local/demo", args.speaker, set(args.no_audio))
