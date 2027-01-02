@@ -48,6 +48,32 @@ class Hold:
         return out
 
 
+def soften_pauses(pcm):
+    """Lower diffuse noise in sustained pauses, retaining the edges of adjacent words."""
+    step = 10 * MS
+    blocks = pcm[: len(pcm) // step * step].reshape(-1, step)
+    if len(blocks) < 36:
+        return pcm
+    power = np.mean(np.square(blocks), axis=1)
+    # Occasional 10 ms fluctuations can be louder than the noise floor. Require
+    # a low 150 ms average and preserve every distinct transient above the ceiling.
+    mean = np.convolve(power, np.full(15, 1 / 15), mode="same")
+    quiet = (mean < 10 ** (-45 / 10)) & (power < 10 ** (-39 / 10))
+    edges = np.flatnonzero(np.diff(quiet.astype(int), prepend=0, append=0))
+    result = pcm
+    ramp = 0.625 + 0.375 * np.cos(np.linspace(0, np.pi, 7 * step))
+    for a, b in edges.reshape(-1, 2):
+        if a == 0 or b == len(blocks) or b - a < 36:
+            continue
+        if result is pcm:
+            result = pcm.copy()
+        part = result[(a + 4) * step : (b - 4) * step]
+        part[: len(ramp)] *= ramp
+        part[len(ramp) : -len(ramp)] *= 0.25
+        part[-len(ramp) :] *= ramp[::-1]
+    return result
+
+
 def shorten_gaps(pcm):
     """Remove only the middle of long quiet intervals. Never shorten a breath or word."""
     step = 10 * MS

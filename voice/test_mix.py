@@ -8,6 +8,35 @@ from render import RATE
 
 
 class MixTests(unittest.TestCase):
+    def test_soften_only_inside_sustained_pauses(self):
+        word = np.full(RATE, 0.05)
+        noise = np.full(RATE, 0.003)
+        # Short fluctuations in a low background can frustrate the pause detector.
+        noise[:: 10 * mix.MS] = 0.008
+        noise.reshape(-1, 10 * mix.MS)[::5] = 0.007
+        samples = np.concatenate([noise, word, noise, word, noise])
+        original = samples.copy()
+        reduced = mix.soften_pauses(samples)
+        np.testing.assert_array_equal(samples, original)
+        np.testing.assert_array_equal(samples[: 2 * RATE], reduced[: 2 * RATE])
+        np.testing.assert_array_equal(samples[-2 * RATE :], reduced[-2 * RATE :])
+        self.assertAlmostEqual(reduced[5 * RATE // 2], samples[5 * RATE // 2] / 4)
+        self.assertEqual(len(mix.shorten_gaps(samples)), len(samples))
+        self.assertLess(len(mix.shorten_gaps(reduced)), len(samples))
+        self.assertTrue(np.all(np.abs(reduced) <= np.abs(samples)))
+
+    def test_softening_leaves_short_pauses_louder_breaths_and_transients_intact(self):
+        word = np.full(RATE, 0.09)
+        gap = np.full(RATE, 0.001)
+        for insert in (gap[: RATE // 3], np.full(RATE, 0.009), np.empty(0)):
+            samples = np.concatenate([word, insert, word])
+            np.testing.assert_array_equal(mix.soften_pauses(samples), samples)
+        gap[RATE // 2 : RATE // 2 + 10 * mix.MS] = 0.014
+        samples = np.concatenate([word, gap, word])
+        protected = slice(RATE + RATE // 2 - mix.MS, RATE + RATE // 2 + 11 * mix.MS)
+        np.testing.assert_array_equal(mix.soften_pauses(samples)[protected], samples[protected])
+        self.assertEqual(mix.soften_pauses(np.empty(0)).size, 0)
+
     def test_only_quiet_internal_gaps_shorten(self):
         speech = np.full(RATE, 0.14)
         gap = np.zeros(RATE)

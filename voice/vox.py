@@ -237,7 +237,7 @@ def levelled(path, line, digest, smooth):
     if line.hold:
         scaled = line.hold.insert(scaled, digest)
     elif smooth:
-        scaled = mix.shorten_gaps(scaled)
+        scaled = mix.shorten_gaps(mix.soften_pauses(scaled))
         removed_ms = round(1000 * (len(pcm) - len(scaled)) / RATE)
     return mix.Clip(scaled, head, tail, *mix.margins(scaled, ceiling - gain), removed_ms=removed_ms)
 
