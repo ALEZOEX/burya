@@ -1,9 +1,14 @@
 <resources>
     <string name="updates">Обновления</string>
-    <string name="updates_title">Буря · сборка %1$d</string>
+    <string name="updates_title">Обновления · 0.%1$d</string>
     <string name="update_notice">Доступно обновление «Бури»</string>
-    <string name="update_auto">Проверять GitHub при открытии раз в сутки</string>
-    <string name="update_check">Проверить</string>
+    <string name="auto_chapters">Загрузка глав</string>
+    <string name="auto_chapters_hint">При входе загружать новые и исправленные главы.</string>
+    <string name="auto_app">Обновления приложения</string>
+    <string name="auto_app_hint">Раз в сутки проверять версию. Скачивать APK только по запросу.</string>
+    <string name="network_wifi">По Wi-Fi</string>
+    <string name="network_cellular">По мобильной сети</string>
+    <string name="update_check">Проверить версию</string>
     <string name="update_download">Скачать</string>
     <string name="update_install">Установить</string>
     <string name="later">Позже</string>

@@ -5,13 +5,12 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
-import javax.net.ssl.HttpsURLConnection
 
 internal class CatalogUnavailable : IOException()
 
 /** Fixed public endpoint. No tokens, no arbitrary URLs from the JSON. */
 internal object UpdateSource {
-    fun latest(): Release = request(URI(CATALOG), false) { input ->
+    fun latest(connect: HttpsOpener): Release = request(URI(CATALOG), false, connect) { input ->
         val json = JSONObject(String(input.readNBytesLimited(512 * 1024), Charsets.UTF_8))
         require(!json.getBoolean("draft") && !json.getBoolean("prerelease"))
         val code = Release.parseCode(json.getString("tag_name"))
@@ -39,14 +38,16 @@ internal object UpdateSource {
     }
 
     fun download(release: Release, cache: UpdateCache, verify: (File) -> Unit) {
-        request(URI(release.url), true) { input ->
+        request(URI(release.url), true, ::openManually) { input ->
             cache.receive(release, input, verify)
         }
     }
 
     // The public GitHub download URL normally issues one redirect to a signed CDN URL.
-    private fun <T> request(uri: URI, allowRedirect: Boolean, read: (InputStream) -> T): T {
-        val connection = uri.toURL().openConnection() as HttpsURLConnection
+    private fun <T> request(
+        uri: URI, allowRedirect: Boolean, connect: HttpsOpener, read: (InputStream) -> T,
+    ): T {
+        val connection = connect(uri.toURL())
         try {
             connection.connectTimeout = 8_000
             connection.readTimeout = 15_000
@@ -60,7 +61,7 @@ internal object UpdateSource {
                     require(allowRedirect)
                     val next = URI(requireNotNull(connection.getHeaderField("Location")))
                     require(trustedRedirect(next))
-                    return request(next, false, read)
+                    return request(next, false, connect, read)
                 }
                 401, 403, 404 -> throw CatalogUnavailable()
                 else -> throw IOException()

@@ -18,7 +18,8 @@ internal object LibrarySession {
 
     fun attach(context: Context, display: (Book?, Int) -> Unit) {
         screen = display
-        if (!::library.isInitialized) library = Library(context.applicationContext)
+        val app = context.applicationContext
+        if (!::library.isInitialized) library = Library(app)
         val current = book
         if (current != null) display(current, 0)
         if (busy) return
@@ -30,12 +31,12 @@ internal object LibrarySession {
                     busy = false
                     book = cached
                     if (cached != null) screen?.invoke(cached, 0)
-                    if (hasSource) refresh()
+                    if (hasSource) refresh(AutoUpdate.BOOK.connection(app))
                     else if (cached == null) screen?.invoke(null, R.string.no_source)
                 }
             }
         } else if (hasSource && System.currentTimeMillis() - lastAttempt >= 3_600_000L) {
-            refresh()
+            refresh(AutoUpdate.BOOK.connection(app))
         }
     }
 
@@ -50,18 +51,25 @@ internal object LibrarySession {
         }
     }
 
-    fun refresh(manual: Boolean = false) {
+    fun checkNow() {
         if (!hasSource) return
-        if (manual) {
-            reportResult = true
-            screen?.invoke(book, R.string.checking_book)
-        }
+        reportResult = true
+        screen?.invoke(book, R.string.checking_book)
+        refresh(::openManually)
+    }
+
+    private fun refresh(automatic: HttpsOpener?) {
         if (busy) return
         val old = book
+        val connect = if (reportResult) ::openManually else automatic
+        if (connect == null) {
+            if (old == null) screen?.invoke(null, R.string.no_book)
+            return
+        }
         busy = true
         lastAttempt = System.currentTimeMillis()
         thread(name = "BuryaChapters", priority = Thread.MIN_PRIORITY) {
-            val result = runCatching { library.refresh(old) }.getOrNull()
+            val result = runCatching { library.refresh(old, connect) }.getOrNull()
             main.post {
                 busy = false
                 if (result != null) book = result

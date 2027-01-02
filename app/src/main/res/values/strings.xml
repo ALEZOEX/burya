@@ -11,9 +11,9 @@
     <string name="book_current">Все доступные главы уже на устройстве.</string>
     <string name="book_updated">Книга обновлена. Всего глав — %1$d.</string>
     <string name="book_offline">Не удалось проверить новые главы. Сохранённая книга доступна.</string>
-    <string name="no_book">Не удалось загрузить книгу. Проверьте подключение к интернету.</string>
+    <string name="no_book">Книга пока не загружена. Проверьте подключение или выберите сеть в меню «Обновления».</string>
     <string name="no_source">В этой сборке нет книги и не указан адрес для загрузки.</string>
-    <string name="try_again">Попробовать снова</string>
+    <string name="try_again">Загрузить книгу</string>
     <string name="loading">Открываем книгу…</string>
     <string name="start">Начать чтение</string>
     <string name="resume">Продолжить · Глава %1$d</string>

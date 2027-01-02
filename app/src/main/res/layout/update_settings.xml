@@ -1,0 +1,19 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingTop="16dp">
+        <LinearLayout android:id="@+id/bookSettings"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView style="@style/UpdateHeading" android:text="@string/auto_chapters"/>
+            <TextView style="@style/Caption" android:text="@string/auto_chapters_hint"/>
+            <CheckBox android:id="@+id/bookWifi" style="@style/NetworkChoice" android:text="@string/network_wifi"/>
+            <CheckBox android:id="@+id/bookCellular" style="@style/NetworkChoice" android:text="@string/network_cellular"/>
+            <View style="@style/Line" android:layout_marginTop="6dp" android:layout_marginBottom="14dp"/>
+        </LinearLayout>
+        <TextView style="@style/UpdateHeading" android:text="@string/auto_app"/>
+        <TextView style="@style/Caption" android:text="@string/auto_app_hint"/>
+        <CheckBox android:id="@+id/appWifi" style="@style/NetworkChoice" android:text="@string/network_wifi"/>
+        <CheckBox android:id="@+id/appCellular" style="@style/NetworkChoice" android:text="@string/network_cellular"/>
+    </LinearLayout>
+</ScrollView>

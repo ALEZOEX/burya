@@ -64,7 +64,7 @@ internal class Contents(
         ui.brand.contentDescription = activity.getString(R.string.to_top)
         ui.brand.setOnClickListener { ui.list.setSelection(0) }
         activity.bindTheme(ui.themeToggle)
-        ui.retry.setOnClickListener { LibrarySession.refresh(manual = true) }
+        ui.retry.setOnClickListener { LibrarySession.checkNow() }
         ui.updateNotice.setOnClickListener { Updates.show(activity) }
         ui.menu.setOnClickListener { menu() }
         ui.list.itemsCanFocus = true
@@ -89,7 +89,7 @@ internal class Contents(
             }
             if (LibrarySession.hasSource) {
                 menu.add(R.string.check_book).setOnMenuItemClickListener {
-                    LibrarySession.refresh(manual = true)
+                    LibrarySession.checkNow()
                     true
                 }
             }

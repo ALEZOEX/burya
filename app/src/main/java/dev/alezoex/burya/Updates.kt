@@ -8,10 +8,13 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
+import android.widget.CheckBox
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.core.view.isVisible
+import dev.alezoex.burya.databinding.UpdateSettingsBinding
 import java.io.File
 import java.lang.ref.WeakReference
 import kotlin.concurrent.thread
@@ -26,17 +29,16 @@ internal object Updates {
     private var offered: Release? = null
     private var ready = false
 
-    private fun settings(context: Context) = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     private fun cache(context: Context) = UpdateCache(File(context.cacheDir, "burya-updates"))
 
     fun attach(screen: Activity, render: () -> Unit) {
         activity = WeakReference(screen)
         refresh = render
         render()
-        val prefs = settings(screen)
-        val due = prefs.getBoolean("automatic", true) &&
-            checkDue(System.currentTimeMillis(), prefs.getLong("attempt", 0))
-        if (!busy && (!inspected || due)) checkForUpdates(screen, manual = false, online = due)
+        if (busy) return
+        val last = screen.updateSettings().getLong("attempt", 0)
+        val connect = if (checkDue(System.currentTimeMillis(), last)) AutoUpdate.APP.connection(screen) else null
+        if (!inspected || connect != null) checkForUpdates(screen, manual = false, connect)
     }
 
     fun detach(screen: Activity) {
@@ -51,16 +53,23 @@ internal object Updates {
     }
 
     fun show(screen: Activity) {
-        val prefs = settings(screen)
+        val prefs = screen.updateSettings()
         val installed = UpdateArchive(screen).version
+        val panel = UpdateSettingsBinding.inflate(screen.layoutInflater)
+        fun bind(box: CheckBox, key: String, default: Boolean) {
+            box.isChecked = prefs.getBoolean(key, default)
+            box.setOnCheckedChangeListener { _, enabled -> prefs.edit { putBoolean(key, enabled) } }
+        }
+        panel.bookSettings.isVisible = LibrarySession.hasSource
+        bind(panel.bookWifi, AutoUpdate.BOOK.wifiKey, true)
+        bind(panel.bookCellular, AutoUpdate.BOOK.cellularKey, false)
+        bind(panel.appWifi, AutoUpdate.APP.wifiKey, true)
+        bind(panel.appCellular, AutoUpdate.APP.cellularKey, false)
         val builder = AlertDialog.Builder(screen)
             .setTitle(screen.getString(R.string.updates_title, installed))
-            .setMultiChoiceItems(arrayOf(screen.getString(R.string.update_auto)),
-                booleanArrayOf(prefs.getBoolean("automatic", true))) { _, _, enabled ->
-                prefs.edit { putBoolean("automatic", enabled) }
-            }
+            .setView(panel.root)
             .setNegativeButton(R.string.done, null)
-            .setNeutralButton(R.string.update_check) { _, _ -> checkForUpdates(screen, true, true) }
+            .setNeutralButton(R.string.update_check) { _, _ -> checkForUpdates(screen, true, ::openManually) }
         offered?.let { release ->
             builder.setPositiveButton(if (ready) R.string.update_install else R.string.update_download) { _, _ ->
                 confirm(screen, release)
@@ -81,7 +90,7 @@ internal object Updates {
             }.show()
     }
 
-    private fun checkForUpdates(screen: Activity, manual: Boolean, online: Boolean) {
+    private fun checkForUpdates(screen: Activity, manual: Boolean, connect: HttpsOpener?) {
         if (busy) {
             if (manual) toast(screen, R.string.update_busy)
             return
@@ -98,9 +107,9 @@ internal object Updates {
             try {
                 val installed = UpdateArchive(app).version
                 local = store.clean(installed)
-                if (online) {
-                    settings(app).edit { putLong("attempt", System.currentTimeMillis()) }
-                    val found = UpdateSource.latest()
+                if (connect != null) {
+                    app.updateSettings().edit { putLong("attempt", System.currentTimeMillis()) }
+                    val found = UpdateSource.latest(connect)
                     local = store.clean(installed, found)
                     latest = found.takeIf { it.code > installed }
                 }
