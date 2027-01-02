@@ -1,12 +1,8 @@
 <resources>
-    <color name="ink">#101217</color>
-    <color name="panel">#1B1E25</color>
-    <color name="line">#30333C</color>
-    <color name="text">#F8F6F1</color>
-    <color name="paper">#E7E3DB</color>
-    <color name="muted">#B3B6BF</color>
-    <color name="ember">#FF8355</color>
-    <color name="ember_light">#FFAA7D</color>
-    <color name="tint">#23FF8656</color>
-    <color name="bar">#535660</color>
+    <color name="ink">#111318</color>
+    <color name="text">#FAF6F0</color>
+    <color name="ember">#FF8859</color>
+    <color name="cover_text">#FFFCF6</color>
+    <color name="page">#FCF9F3</color>
+    <color name="clay">#A73B13</color>
 </resources>

@@ -1,32 +1,28 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:paddingHorizontal="24dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="10dp" android:gravity="center_vertical">
-        <TextView android:id="@+id/number" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:minWidth="36dp" android:textSize="16sp"
-            android:fontFeatureSettings="tnum" android:textColor="@color/ember_light"
-            android:fontFamily="sans-serif-medium"/>
-        <TextView android:id="@+id/chapterTitle" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content" android:textSize="17sp"
-            android:fontFamily="sans-serif-medium" android:textColor="@color/text"/>
-        <ImageButton android:id="@+id/more" style="@style/Icon"
-            android:src="@drawable/ic_more" android:contentDescription="@string/files"/>
+    android:orientation="vertical">
+    <LinearLayout android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="62dp"
+        android:gravity="center_vertical" android:paddingEnd="8dp" android:paddingStart="0dp">
+        <LinearLayout android:id="@+id/open" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:minHeight="62dp" android:paddingVertical="14dp"
+            android:paddingStart="20dp" android:paddingEnd="8dp" android:gravity="center_vertical"
+            android:focusable="true" android:orientation="horizontal"
+            android:background="?android:attr/selectableItemBackground">
+            <TextView android:id="@+id/number" style="@style/Caption" android:minWidth="34dp"
+                android:textSize="15sp" android:layout_marginEnd="5dp" android:fontFamily="sans-serif-medium"/>
+            <LinearLayout android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/title" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textSize="17sp" android:lineSpacingExtra="2dp"
+                    android:textColor="?android:attr/textColorPrimary"/>
+                <TextView android:id="@+id/position" style="@style/Caption"
+                    android:layout_marginTop="3dp" android:visibility="gone"/>
+            </LinearLayout>
+        </LinearLayout>
+        <ImageButton style="@style/Icon" android:id="@+id/mark" android:src="@drawable/ic_unread"
+            android:layout_marginStart="8dp" android:tint="@null"
+            android:contentDescription="@string/mark"/>
     </LinearLayout>
-    <TextView android:id="@+id/chapterMeta" style="@style/Time"
-        android:layout_width="match_parent" android:gravity="center_vertical"/>
-    <ProgressBar android:id="@+id/audioProgress" style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent" android:layout_height="3dp"
-        android:layout_marginTop="5dp" android:progressTint="@color/ember"
-        android:progressBackgroundTint="@color/line" android:importantForAccessibility="no"
-        android:visibility="gone"/>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="9dp" android:layout_marginBottom="14dp" android:baselineAligned="false">
-        <Button android:id="@+id/rowRead" style="@style/ChapterAction"
-            android:drawableStart="@drawable/ic_book" android:text="@string/read"/>
-        <Space android:layout_width="10dp" android:layout_height="1dp"/>
-        <Button android:id="@+id/rowPlay" style="@style/ChapterAction"
-            android:drawableStart="@drawable/ic_play" android:text="@string/play"/>
-    </LinearLayout>
-    <View style="@style/Line"/>
+    <View style="@style/Line" android:layout_marginHorizontal="20dp"/>
 </LinearLayout>

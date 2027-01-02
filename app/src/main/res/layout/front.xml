@@ -1,0 +1,30 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <FrameLayout android:id="@+id/cover" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="218dp" android:background="@color/ink">
+        <ImageView android:id="@+id/art" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="matrix" android:src="@drawable/cover"
+            android:importantForAccessibility="no"/>
+        <LinearLayout android:orientation="vertical"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom" android:paddingHorizontal="20dp"
+            android:paddingBottom="18dp" android:paddingTop="74dp" android:background="@drawable/hero_shade">
+            <TextView style="@style/Heading" android:id="@+id/title" android:textColor="@color/cover_text"/>
+            <TextView style="@style/Caption" android:id="@+id/author" android:textSize="15sp"
+                android:layout_marginTop="5dp" android:textColor="@color/cover_text"/>
+        </LinearLayout>
+    </FrameLayout>
+    <Button style="@style/Action" android:id="@+id/resume" android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="18dp" android:drawableStart="@drawable/ic_book"
+        android:drawableEnd="@drawable/ic_arrow" android:text="@string/start"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_marginHorizontal="20dp" android:layout_marginTop="24dp">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/contents" android:fontFamily="sans-serif-medium"
+            android:textSize="20sp" android:textColor="?android:attr/textColorPrimary"/>
+        <TextView style="@style/Caption" android:id="@+id/count" android:layout_marginStart="6dp"/>
+    </LinearLayout>
+    <ProgressBar style="@style/Meter" android:id="@+id/total" android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="12dp" android:layout_marginBottom="6dp"/>
+</LinearLayout>

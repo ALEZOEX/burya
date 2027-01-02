@@ -1,6 +1,7 @@
 package dev.alezoex.burya
 
-import java.io.InterruptedIOException
+import java.io.FileNotFoundException
+import java.io.IOException
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -8,73 +9,98 @@ import org.junit.rules.TemporaryFolder
 
 class BookStoreTest {
     @get:Rule val temp = TemporaryFolder()
-    private val sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-    private fun file(name: String) = BookFile(name, 3, sha, temp.root.resolve(name))
+    private val dir get() = temp.root.resolve("reader")
+    private val original = "Первый текст.\n".toByteArray()
+    private val changed = "Новый текст.\n".toByteArray()
+    private val second = "Продолжение.\n".toByteArray()
+    private val first = entry(1, original)
+    private val next = entry(2, second)
+    private val edit = entry(1, changed, "001-r3.txt")
+    private val bundled = mapOf(INDEX_NAME to byteArrayOf(1), "001.txt" to original)
+    private val requests = mutableListOf<String>()
 
-    @Test fun cachedTextCanBePinnedWithoutReadingTheSourceAgain() {
-        val text = file("001.txt")
-        text.receive("abc".byteInputStream(), false, 0) {}
-        assertFalse(text.saved)
-        text.receive("".byteInputStream(), true, 0) { fail("Already present") }
-        assertTrue(file("001.txt").saved)
-        assertEquals("abc", text.path.readText())
-        text.discard()
-        assertFalse(file("001.txt").available)
-        assertTrue(temp.root.listFiles()!!.isEmpty())
-    }
-
-    @Test fun rejectsShortLongCorruptAndMalformedContent() {
-        for (body in listOf("ab", "abd", "abcd")) {
-            assertThrows(IllegalArgumentException::class.java) {
-                file("001.txt").receive(body.byteInputStream(), true, 0) {}
+    // Stand in for Android's JSONObject in plain JVM tests. Each byte selects a validated manifest.
+    private fun store(files: Map<String, ByteArray> = emptyMap()) = BookStore(dir,
+        assets = { files[it]?.inputStream() ?: throw FileNotFoundException() },
+        decode = { data ->
+            val rev = data.single().toInt()
+            val entries = when (rev) {
+                1 -> listOf(first)
+                2 -> listOf(first, next)
+                3 -> listOf(edit, next)
+                4 -> listOf(first)
+                else -> throw IllegalArgumentException()
             }
-            assertTrue(temp.root.listFiles()!!.isEmpty())
-        }
-        assertThrows(Exception::class.java) {
-            file("001.wav").receive("abc".byteInputStream(), true, 1) {}
-        }
-        assertTrue(temp.root.listFiles()!!.isEmpty())
+            Catalog("Тест", "Автор", rev, entries)
+        })
+
+    private fun server(revision: Byte, files: Map<String, ByteArray> = emptyMap()) = { name: String ->
+        requests += name
+        if (name == INDEX_NAME) byteArrayOf(revision).inputStream()
+        else files[name]?.inputStream() ?: throw IOException("offline")
     }
 
-    @Test fun cancellationAndStartupOnlyRemoveIncompleteTransfers() {
-        val chapter = file("001.txt")
-        chapter.receive("abc".byteInputStream(), true, 0) {}
-        assertThrows(InterruptedIOException::class.java) {
-            file("002.txt").receive("abc".byteInputStream(), true, 0) { throw InterruptedIOException() }
-        }
-        temp.root.resolve("002.wav.part").writeText("a")
-        temp.root.resolve("002.txt.saved").createNewFile()
-        temp.root.resolve("other.part").writeText("keep")
-        recoverDownloads(temp.root)
-        assertEquals(setOf("001.txt", "001.txt.saved", "other.part"), temp.root.list()!!.toSet())
+    @Test fun onlyChangedTextsAreFetchedAndTheSavedBookIsSelfContained() {
+        val store = store(bundled)
+        val one = requireNotNull(store.load())
+        val two = store.refresh(one, server(2, mapOf(next.file to second)))
+        assertEquals(listOf(INDEX_NAME, next.file), requests)
+        assertEquals(two, store().load())
+        requests.clear()
+        val three = store.refresh(two, server(3, mapOf(edit.file to changed)))
+        assertEquals(listOf(INDEX_NAME, edit.file), requests)
+        assertEquals(three, store().load())
+        assertEquals(two.chapter(2), three.chapter(2))
+        assertNotEquals(two.chapter(1).textKey, three.chapter(1).textKey)
+        assertEquals(3, dir.list()!!.size)
     }
 
-    @Test fun evictionProtectsOpenSavedAndOtherFormats() {
-        val active = file("001.txt")
-        val temporary = file("002.txt")
-        val saved = file("003.txt")
-        val sound = file("001.wav")
-        sound.path.writeText("abc")
-        val audio = file("001.wav")
-        for (item in listOf(active, temporary, saved)) {
-            item.receive("abc".byteInputStream(), item === saved, 0) {}
+    @Test fun missingOrCorruptLastChapterCannotReplaceTheOfflineBook() {
+        val store = store()
+        val one = store.refresh(null, server(1, mapOf(first.file to original)))
+        val saved = dir.list()!!.toSet()
+        assertThrows(IOException::class.java) {
+            store.refresh(one, server(3, mapOf(edit.file to changed)))
         }
-        val files = listOf(active, temporary, saved, audio)
-        makeRoom(files, EditionFile.TEXT, EditionFile.TEXT.capacity - 3) { setOf(active) }
-        assertFalse(temporary.available)
-        assertTrue(active.available && audio.available && saved.saved)
-        assertThrows(CacheFull::class.java) {
-            makeRoom(files, EditionFile.TEXT, EditionFile.TEXT.capacity) { setOf(active) }
-        }
-        assertTrue(active.available && saved.saved && audio.available)
-    }
-
-    @Test fun filenamesAndLengthsStayWithinTheCatalogContract() {
-        for (name in listOf("../001.txt", "001.ogg", "01.txt", "001.wav?redirect=1")) {
-            assertThrows(IllegalArgumentException::class.java) { file(name) }
-        }
+        assertEquals(one, store().load())
+        assertEquals(saved, dir.list()!!.toSet())
         assertThrows(IllegalArgumentException::class.java) {
-            BookFile("001.txt", 4 * MIB + 1, sha, temp.root.resolve("001.txt"))
+            store.refresh(one, server(3, mapOf(edit.file to changed, next.file to second.reversedArray())))
         }
+        assertEquals(one, store().load())
+        assertEquals(saved, dir.list()!!.toSet())
+    }
+
+    @Test fun aHigherRevisionCannotSilentlyDropChapters() {
+        val store = store(bundled)
+        val two = store.refresh(store.load(), server(2, mapOf(next.file to second)))
+        assertThrows(IllegalArgumentException::class.java) { store.refresh(two, server(4)) }
+        assertEquals(two, store().load())
+    }
+
+    @Test fun staleResponsesAndStaleCallersCannotRollBackAnUpdate() {
+        val store = store(bundled)
+        val one = requireNotNull(store.load())
+        val two = store.refresh(one, server(2, mapOf(next.file to second)))
+        requests.clear()
+        assertSame(two, store.refresh(two, server(1)))
+        assertSame(two, store.refresh(two, server(2)))
+        assertEquals(two, store.refresh(one, server(1)))
+        assertEquals(two, store.refresh(null, server(1)))
+        assertEquals(List(4) { INDEX_NAME }, requests)
+        assertEquals(two, store().load())
+    }
+
+    @Test fun aNewerApkWinsAndCorruptStorageFallsBackToCompleteAssets() {
+        assertNull(store().load())
+        val one = store().refresh(null, server(1, mapOf(first.file to original)))
+        val newer = bundled + mapOf(INDEX_NAME to byteArrayOf(2), next.file to second)
+        val two = requireNotNull(store(newer).load())
+        assertEquals(2, two.revision)
+        assertEquals(two, store(newer).refresh(one, server(1)))
+        dir.resolve("${first.sha}.txt").writeBytes(original.reversedArray())
+        assertNull(store().load())
+        assertEquals(one, store(bundled).load())
+        assertNull(store(bundled + (INDEX_NAME to byteArrayOf(2))).load())
     }
 }

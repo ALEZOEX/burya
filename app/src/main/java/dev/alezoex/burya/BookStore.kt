@@ -1,151 +1,125 @@
 package dev.alezoex.burya
 
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.security.MessageDigest
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import org.json.JSONException
 
-internal const val MIB = 1024L * 1024
-internal const val INDEX_LIMIT = 512 * 1024
-internal val assetName = Regex("""[0-9]{3}\.(txt|wav|mp3)""")
+private typealias OpenFile = (String) -> InputStream
+private val contentFile = Regex("[0-9a-f]{64}\\.txt")
 
-enum class EditionFile(val limit: Long, val capacity: Long) {
-    TEXT(4 * MIB, 8 * MIB),
-    AUDIO(512 * MIB, 128 * MIB)
+private fun InputStream.limited(limit: Int) = use {
+    with(UpdateSource) { readNBytesLimited(limit) }
 }
 
-/** Files keep the same path when promoted from temporary to saved, even during playback. */
-class BookFile(
-    val name: String,
-    val size: Long,
-    val sha: String,
-    val path: File,
+/** A broken local copy must not prevent fallback to the bundled book. */
+private inline fun <T> local(block: () -> T): T? = try {
+    block()
+} catch (_: IOException) {
+    null
+} catch (_: IllegalArgumentException) {
+    null
+} catch (_: JSONException) {
+    null
+}
+
+/** Names are derived from digests. The single atomic index replacement commits a whole book. */
+internal class BookStore(
+    private val directory: File,
+    private val assets: OpenFile,
+    private val decode: (ByteArray) -> Catalog = ::parseCatalog,
 ) {
-    val type = if (name.endsWith(".txt")) EditionFile.TEXT else EditionFile.AUDIO
-    init {
-        require(assetName.matches(name) && size in 1..type.limit && sha.matches(Regex("[a-f0-9]{64}")))
-    }
-    internal val partial = path.resolveSibling("$name.part")
-    @Volatile internal var live: LiveDownload? = null
-    private val pin = path.resolveSibling("$name.saved")
-    @Volatile var available = path.isFile && path.length() == size
-        private set
-    @Volatile var saved = available && pin.isFile
-        private set
+    private val index = directory.resolve(INDEX_NAME)
+    private fun content(entry: Entry) = directory.resolve("${entry.sha}.txt")
 
-    private fun matches(digest: ByteArray) =
-        digest.contentEquals(sha.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
-
-    internal fun transientText(input: InputStream): String {
-        require(type == EditionFile.TEXT)
-        val bytes = with(UpdateSource) { input.readNBytesLimited(size.toInt()) }
-        require(bytes.size.toLong() == size && matches(MessageDigest.getInstance("SHA-256").digest(bytes)))
-        return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes))
-            .toString().trim().also { require(it.isNotEmpty()) }
+    private data class Copy(val catalog: Catalog, val open: (Entry) -> InputStream) {
+        fun read() = catalog.book { entry -> open(entry).limited(entry.size) }
     }
 
-    fun touch() {
-        if (available && !saved) path.setLastModified(System.currentTimeMillis())
+    private fun installed(): Copy? = local {
+        val catalog = decode(index.inputStream().limited(INDEX_LIMIT))
+        Copy(catalog) { content(it).inputStream() }
     }
 
-    fun persist() {
-        check(available)
-        check(pin.createNewFile() || pin.isFile)
-        saved = true
+    private fun bundled(): Copy? = local {
+        val catalog = decode(assets(INDEX_NAME).limited(INDEX_LIMIT))
+        Copy(catalog) { assets(it.file) }
     }
 
-    fun discard() {
-        check(path.delete() || !path.exists())
-        available = false
-        saved = false
-        check(pin.delete() || !pin.exists())
+    private fun copies(bundle: Copy?) =
+        listOfNotNull(installed(), bundle).sortedByDescending { it.catalog.revision }
+
+    fun load(): Book? = synchronized(lock) {
+        copies(bundled()).firstNotNullOfOrNull { copy -> local { copy.read() } }
     }
 
-    /** The final filename appears only once the complete, verified bytes are on disk. */
-    fun receive(input: InputStream, permanent: Boolean, duration: Long,
-                beforeCommit: () -> Unit = {}, progress: (Long) -> Unit) {
-        if (available) {
-            if (permanent) persist()
-            return
+    fun refresh(current: Book?, remote: OpenFile): Book = synchronized(lock) {
+        val bytes = remote(INDEX_NAME).limited(INDEX_LIMIT)
+        val next = decode(bytes)
+        val bundle = bundled()
+        val copies = copies(bundle)
+        // Another reader or a newer APK may already have installed a more recent edition.
+        for (copy in copies) {
+            if (copy.catalog.revision <= (current?.revision ?: 0)) break
+            if (copy.catalog.revision < next.revision) break
+            local { copy.read() }?.let { return it }
         }
+        if (current != null && next.revision <= current.revision) return current
+
+        val previousCount = maxOf(current?.chapters?.size ?: 0, copies.firstOrNull()?.catalog?.entries?.size ?: 0)
+        require(next.entries.size >= previousCount)
+
+        check(directory.isDirectory || directory.mkdirs())
+        val packaged = bundle?.catalog?.entries?.associateBy(Entry::sha).orEmpty()
+        val added = mutableListOf<File>()
         try {
-            val hash = MessageDigest.getInstance("SHA-256")
-            var total = 0L
-            partial.outputStream().use { output ->
-                val bytes = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(bytes)
-                    if (n == -1) break
-                    total += n
-                    require(total <= size)
-                    hash.update(bytes, 0, n)
-                    output.write(bytes, 0, n)
-                    progress(total)
+            val chapters = next.entries.map { entry ->
+                val target = content(entry)
+                if (target.isFile) {
+                    local { entry.verify(target.inputStream().limited(entry.size)) }?.let { return@map it }
                 }
-                require(total == size)
-                output.fd.sync()
+                val existing = packaged[entry.sha]?.let { old ->
+                    local {
+                        val raw = assets(old.file).limited(entry.size)
+                        raw to entry.verify(raw)
+                    }
+                }
+                val (raw, chapter) = existing ?: remote(entry.file).limited(entry.size).let {
+                    it to entry.verify(it)
+                }
+                if (!target.exists()) added += target
+                replace(target, raw)
+                chapter
             }
-            require(matches(hash.digest()))
-            if (name.endsWith(".mp3")) checkMp3(partial, duration)
-            else if (type == EditionFile.AUDIO) checkChapterAudio(partial, duration)
-            else require(StandardCharsets.UTF_8.newDecoder().decode(
-                java.nio.ByteBuffer.wrap(partial.readBytes())).isNotBlank())
-            beforeCommit()
-            if (permanent) check(pin.createNewFile() || pin.isFile)
-            else check(!pin.exists() || pin.delete())
-            check(partial.renameTo(path))
-            saved = permanent
-            available = true
+            replace(index, bytes)
+            added.clear()
+            val active = next.entries.mapTo(mutableSetOf()) { content(it).name }
+            directory.listFiles()?.filter { contentFile.matches(it.name) && it.name !in active }
+                ?.forEach { it.delete() }
+            Book(next.title, next.author, next.revision, chapters)
+        } finally {
+            // Interrupted downloads can never remove a file referenced by the previous index.
+            added.forEach { it.delete() }
+        }
+    }
+
+    private fun replace(target: File, bytes: ByteArray) {
+        val partial = directory.resolve("incoming.part")
+        try {
+            partial.outputStream().use {
+                it.write(bytes)
+                it.fd.sync()
+            }
+            Files.move(partial.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             partial.delete()
-            if (!available) pin.delete()
         }
     }
-}
 
-internal fun recoverDownloads(directory: File) {
-    require(!Files.isSymbolicLink(directory.toPath()))
-    check(directory.isDirectory || directory.mkdirs())
-    directory.listFiles()?.forEach { file ->
-        val name = file.name
-        when {
-            Files.isSymbolicLink(file.toPath()) -> file.delete()
-            name == "book.json.part" || name.endsWith(".part") &&
-                assetName.matches(name.removeSuffix(".part")) -> file.delete()
-            name.endsWith(".saved") && assetName.matches(name.removeSuffix(".saved")) &&
-                !directory.resolve(name.removeSuffix(".saved")).isFile -> file.delete()
-        }
+    private companion object {
+        val lock = Any()
     }
-}
-
-internal class CacheFull : Exception()
-
-/** Evict only unpinned files of the same format. The current chapter is protected. */
-internal fun makeRoom(files: List<BookFile>, type: EditionFile, incoming: Long,
-                      protected: () -> Set<BookFile?>) {
-    val cached = files.filter { it.available && !it.saved && it.type == type }
-    var excess = cached.sumOf { it.size } + incoming - type.capacity
-    if (excess <= 0) return
-    if (incoming > type.capacity) throw CacheFull()
-    val eligible = cached.filterNot { it in protected() }
-    if (eligible.sumOf { it.size } < excess) throw CacheFull()
-    for (file in eligible.sortedBy { it.path.lastModified() }) {
-        if (file in protected()) continue
-        file.discard()
-        excess -= file.size
-        if (excess <= 0) return
-    }
-    throw CacheFull()
-}
-
-/** Recover an interrupted, same-filesystem directory swap. Only these private names are owned here. */
-internal fun recoverBook(root: File): File {
-    val current = root.resolve("book-1")
-    val previous = root.resolve("book-previous")
-    if (previous.isDirectory) {
-        if (current.exists()) previous.deleteRecursively() else check(previous.renameTo(current))
-    }
-    root.resolve("book-incoming").deleteRecursively()
-    return current
 }

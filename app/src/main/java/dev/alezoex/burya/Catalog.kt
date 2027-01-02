@@ -1,141 +1,89 @@
 package dev.alezoex.burya
 
 import org.json.JSONObject
-import java.io.File
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 
-private fun BookFile.sameContent(other: BookFile) =
-    name == other.name && sha == other.sha && size == other.size
+internal const val INDEX_NAME = "reader.json"
+internal const val INDEX_LIMIT = 512 * 1024
+internal const val CHAPTER_LIMIT = 4 * 1024 * 1024
+internal const val BOOK_LIMIT = 24 * 1024 * 1024
+private val chapterName = Regex("""([0-9]{3})(?:-r([1-9][0-9]{0,9}))?\.txt""")
+private val digest = Regex("[a-f0-9]{64}")
 
-internal fun Chapter.retainedFiles(offered: Chapter) =
-    files.filter { file -> file.available && offered.files.none(file::sameContent) }
-
-private fun parseCatalog(json: JSONObject, directory: File): Book {
-    require(json.getString("format") == "burya-1")
-    val list = json.getJSONArray("chapters")
-    require(list.length() in 1..999)
-    val chapters = List(list.length()) { index ->
-        val item = list.getJSONObject(index)
-        val number = index + 1
-        require(item.get("number") == number)
-        val id = number.toString().padStart(3, '0')
-        fun asset(prefix: String, ext: String): BookFile {
-            val sha = item.getString(prefix + "Sha256")
-            require(item.getString(prefix + "Key") == sha.take(16))
-            val name = "$id.$ext"
-            return BookFile(name, item.getLong(prefix + "Bytes"), sha, directory.resolve(name))
-        }
-        val title = item.getString("title").trim()
-        require(title.length in 1..200)
-        val duration = item.getLong("durationMs")
-        val audio = if (duration == 0L) {
-            require(item.getLong("audioBytes") == 0L && item.getString("audioKey").isEmpty() &&
-                item.getString("audioSha256").isEmpty())
-            null
-        } else {
-            when (item.optString("audioFormat", "wav")) {
-                "wav" -> asset("audio", "wav").also { require(duration in 1..it.size / 48 + 1) }
-                "mp3" -> asset("audio", "mp3").also { require(duration in 1..it.size) }
-                else -> throw IllegalArgumentException()
-            }
-        }
-        Chapter(number, title, duration, asset("text", "txt"), audio)
-    }
-    fun label(key: String): String {
-        if (!json.has(key)) return ""
-        val value = json.get(key)
-        require(value is String)
-        return value.trim().also { require(it.length in 1..200) }
-    }
-    return Book(label("title"), label("author"), json.getString("edition"),
-        json.getString("description"), json.getString("voice"), chapters)
+internal fun chapterNumber(name: String, revision: Int = Int.MAX_VALUE): Int? {
+    val match = chapterName.matchEntire(name) ?: return null
+    val suffix = match.groups[2]?.value
+    if (suffix != null && (suffix.toIntOrNull() ?: return null) > revision) return null
+    return match.groupValues[1].toInt().takeIf { it > 0 }
 }
 
-/** Keep current server metadata alongside the local view while previous editions are on disk. */
-internal class Catalog private constructor(
-    val book: Book,
-    private val latest: JSONObject,
-    private val visible: JSONObject,
+private fun ByteArray.utf8() = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(this)).toString()
+
+private fun String.validLabel(): Boolean {
+    val label = trim()
+    return label.codePointCount(0, label.length) in 1..200 &&
+        none { it.isISOControl() || it == '\u2028' || it == '\u2029' }
+}
+
+internal data class Entry(
+    val number: Int,
+    val title: String,
+    val file: String,
+    val size: Int,
+    val sha: String,
 ) {
-    val hasOverrides get() = latest !== visible
+    init {
+        require(title.validLabel())
+        require(size in 1..CHAPTER_LIMIT && digest.matches(sha))
+    }
 
-    fun save(directory: File) {
-        val index = if (hasOverrides) JSONObject()
-            .put("format", "burya-local-1").put("latest", latest).put("visible", visible)
-        else latest
-        val bytes = index.toString().toByteArray()
-        require(bytes.size <= LOCAL_INDEX_LIMIT)
-        val tmp = directory.resolve("book.json.part")
-        try {
-            tmp.outputStream().use { it.write(bytes); it.fd.sync() }
-            check(tmp.renameTo(directory.resolve("book.json")))
-        } finally {
-            tmp.delete()
+    /** The digest and byte count describe the original file, including its final newline. */
+    fun verify(bytes: ByteArray): Chapter {
+        require(bytes.size == size)
+        val actual = MessageDigest.getInstance("SHA-256").digest(bytes)
+        require(actual.indices.all { i ->
+            (actual[i].toInt() and 255) == sha.substring(2 * i, 2 * i + 2).toInt(16)
+        })
+        val text = bytes.utf8().trim()
+        require(text.isNotEmpty() && '\u0000' !in text)
+        return Chapter(number, title, sha.take(16), text)
+    }
+}
+
+internal class Catalog(
+    val title: String,
+    val author: String,
+    val revision: Int,
+    val entries: List<Entry>,
+) {
+    init {
+        require(title.validLabel() && author.validLabel())
+        require(revision > 0 && entries.size in 1..999)
+        require(entries.sumOf { it.size.toLong() } <= BOOK_LIMIT)
+        entries.forEachIndexed { index, entry ->
+            require(entry.number == index + 1 && chapterNumber(entry.file, revision) == entry.number)
         }
     }
 
-    fun afterRemoval(dir: File) = merge(latest, dir, this)
+    fun book(read: (Entry) -> ByteArray) =
+        Book(title, author, revision, entries.map { it.verify(read(it)) })
+}
 
-    companion object {
-        private const val LOCAL_INDEX_LIMIT = INDEX_LIMIT * 3
-
-        fun load(index: File): Catalog {
-            require(index.length() in 1..LOCAL_INDEX_LIMIT.toLong())
-            val data = JSONObject(index.readText())
-            val dir = requireNotNull(index.parentFile)
-            if (data.getString("format") != "burya-local-1") return merge(data, dir, null)
-            val latest = data.getJSONObject("latest")
-            val local = data.getJSONObject("visible")
-            val saved = Catalog(parseCatalog(local, dir), latest, local)
-            // A process may have been killed between deleting a file and updating the index.
-            return saved.afterRemoval(dir).also { it.save(dir) }
-        }
-
-        fun read(bytes: ByteArray, dir: File, previous: Catalog?): Catalog {
-            require(bytes.size <= INDEX_LIMIT)
-            return merge(JSONObject(bytes.toString(Charsets.UTF_8)), dir, previous)
-        }
-
-        private fun merge(latest: JSONObject, dir: File, previous: Catalog?): Catalog {
-            val offered = parseCatalog(latest, dir)
-            if (previous == null) return Catalog(offered, latest, latest)
-            val visible = JSONObject(latest.toString())
-            val entries = visible.getJSONArray("chapters")
-            val original = previous.visible.getJSONArray("chapters")
-            var changed = false
-            val lastLocal = previous.book.chapters.indexOfLast { chapter -> chapter.files.any { it.available } }
-            for ((index, old) in previous.book.chapters.withIndex()) {
-                val before = original.getJSONObject(index)
-                val new = offered.chapters.getOrNull(index)
-                if (new == null) {
-                    if (index <= lastLocal) {
-                        entries.put(before)
-                        changed = true
-                    }
-                    continue
-                }
-                val after = entries.getJSONObject(index)
-                for (file in old.retainedFiles(new)) {
-                    val prefix = if (file.type == EditionFile.TEXT) "text" else "audio"
-                    for (suffix in listOf("Bytes", "Key", "Sha256")) {
-                        after.put(prefix + suffix, before.get(prefix + suffix))
-                    }
-                    if (prefix == "audio") {
-                        after.put("durationMs", old.durationMs)
-                        after.put("audioFormat", file.name.substringAfterLast('.'))
-                    }
-                    changed = true
-                }
-            }
-            val selected = if (changed) parseCatalog(visible, dir) else offered
-            // Active readers and the player protect these shared objects from cache eviction.
-            val chapters = selected.chapters.mapIndexed { index, chapter ->
-                val old = previous.book.chapters.getOrNull(index) ?: return@mapIndexed chapter
-                fun reuse(file: BookFile) = old.files.firstOrNull(file::sameContent) ?: file
-                chapter.copy(text = reuse(chapter.text), audio = chapter.audio?.let(::reuse))
-            }
-            val next = selected.copy(chapters = chapters)
-            val book = if (previous.book == next) previous.book else next
-            return Catalog(book, latest, if (changed) visible else latest)
-        }
+internal fun parseCatalog(bytes: ByteArray): Catalog {
+    require(bytes.size in 1..INDEX_LIMIT)
+    val root = JSONObject(bytes.utf8())
+    fun JSONObject.string(key: String) = requireNotNull(get(key) as? String)
+    fun JSONObject.integer(key: String) = requireNotNull(get(key) as? Int)
+    require(root.length() == 5 && root.string("format") == "burya-reader-1")
+    val rows = root.getJSONArray("chapters")
+    require(rows.length() in 1..999)
+    val entries = List(rows.length()) { i ->
+        val item = rows.getJSONObject(i)
+        require(item.length() == 5)
+        Entry(item.integer("number"), item.string("title"), item.string("file"),
+            item.integer("textBytes"), item.string("textSha256"))
     }
+    return Catalog(root.string("title"), root.string("author"),
+        root.integer("revision"), entries)
 }
