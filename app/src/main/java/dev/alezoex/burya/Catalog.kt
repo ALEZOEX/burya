@@ -1,7 +1,11 @@
 package dev.alezoex.burya
 
 import org.json.JSONObject
+import java.io.DataInputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import java.security.MessageDigest
 
 internal const val INDEX_NAME = "reader.json"
@@ -38,16 +42,50 @@ internal data class Entry(
         require(size in 1..CHAPTER_LIMIT && digest.matches(sha))
     }
 
-    /** The digest and byte count describe the original file, including its final newline. */
-    fun verify(bytes: ByteArray): Chapter {
-        require(bytes.size == size)
-        val actual = MessageDigest.getInstance("SHA-256").digest(bytes)
-        require(actual.indices.all { i ->
-            (actual[i].toInt() and 255) == sha.substring(2 * i, 2 * i + 2).toInt(16)
-        })
-        val text = bytes.utf8().trim()
+    fun matches(digest: ByteArray): Boolean = digest.size == 32 && digest.indices.all { i ->
+        val byte = digest[i].toInt() and 255
+        sha[2 * i] == HEX[byte ushr 4] && sha[2 * i + 1] == HEX[byte and 15]
+    }
+
+    private companion object {
+        const val HEX = "0123456789abcdef"
+    }
+}
+
+/** Reuse one workspace for the whole validation pass. Only an opened chapter becomes a String. */
+internal class ChapterBuffer {
+    private val digest = MessageDigest.getInstance("SHA-256")
+    private val decoder = Charsets.UTF_8.newDecoder()
+    private var bytes = ByteArray(0)
+    private var chars = CharBuffer.allocate(0)
+    private var size = 0
+
+    /** The returned view is valid until the next read. Check the original bytes before trimming. */
+    fun read(entry: Entry, input: InputStream): CharSequence {
+        size = 0
+        DataInputStream(input).use {
+            if (bytes.size < entry.size) {
+                bytes = ByteArray(entry.size)
+                chars = CharBuffer.allocate(entry.size)
+            }
+            it.readFully(bytes, 0, entry.size)
+            require(it.read() == -1)
+        }
+        digest.update(bytes, 0, entry.size)
+        require(entry.matches(digest.digest()))
+        chars.clear()
+        val result = decoder.reset().decode(ByteBuffer.wrap(bytes, 0, entry.size), chars, true)
+        if (!result.isUnderflow) result.throwException()
+        chars.flip()
+        val text = chars.trim()
         require(text.isNotEmpty() && '\u0000' !in text)
-        return Chapter(number, title, sha.take(16), text)
+        size = entry.size
+        return text
+    }
+
+    fun writeTo(output: OutputStream) {
+        check(size > 0)
+        output.write(bytes, 0, size)
     }
 }
 
@@ -65,9 +103,6 @@ internal class Catalog(
             require(entry.number == index + 1 && chapterNumber(entry.file, revision) == entry.number)
         }
     }
-
-    fun book(read: (Entry) -> ByteArray) =
-        Book(title, author, revision, entries.map { it.verify(read(it)) })
 }
 
 internal fun parseCatalog(bytes: ByteArray): Catalog {

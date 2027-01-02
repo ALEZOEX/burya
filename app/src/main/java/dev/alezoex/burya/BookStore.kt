@@ -3,7 +3,9 @@ package dev.alezoex.burya
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import org.json.JSONException
@@ -11,8 +13,8 @@ import org.json.JSONException
 private typealias OpenFile = (String) -> InputStream
 private val contentFile = Regex("[0-9a-f]{64}\\.txt")
 
-private fun InputStream.limited(limit: Int) = use {
-    with(UpdateSource) { readNBytesLimited(limit) }
+private fun InputStream.indexBytes() = use {
+    with(UpdateSource) { readNBytesLimited(INDEX_LIMIT) }
 }
 
 /** A broken local copy must not prevent fallback to the bundled book. */
@@ -26,91 +28,137 @@ private inline fun <T> local(block: () -> T): T? = try {
     null
 }
 
-/** Names are derived from digests. The single atomic index replacement commits a whole book. */
+/** The current index references immutable APK assets and only the extra files on disk. */
 internal class BookStore(
     private val directory: File,
     private val assets: OpenFile,
     private val decode: (ByteArray) -> Catalog = ::parseCatalog,
 ) {
     private val index = directory.resolve(INDEX_NAME)
+    private val partial = directory.resolve("incoming.part")
     private fun content(entry: Entry) = directory.resolve("${entry.sha}.txt")
+    @Volatile private var unreadable: Entry? = null
 
-    private data class Copy(val catalog: Catalog, val open: (Entry) -> InputStream) {
-        fun read() = catalog.book { entry -> open(entry).limited(entry.size) }
+    private val bundle by lazy { local { decode(assets(INDEX_NAME).indexBytes()) } }
+    private val packaged by lazy { bundle?.entries?.associateBy(Entry::sha).orEmpty() }
+    private fun installed() = local { decode(Files.newInputStream(index.toPath(), NOFOLLOW_LINKS).indexBytes()) }
+    private fun copies(saved: Catalog?) =
+        listOfNotNull(bundle, saved).sortedByDescending { it.revision }
+
+    private fun asset(entry: Entry, buffer: ChapterBuffer): CharSequence? =
+        packaged[entry.sha]?.let { old -> local { buffer.read(entry, assets(old.file)) } }
+
+    /** Opening an already available chapter must never wait for network I/O. */
+    fun read(info: ChapterInfo): Chapter? {
+        val buffer = ChapterBuffer()
+        val entry = info.entry
+        val text = asset(entry, buffer)
+            ?: local {
+                require(!Files.isSymbolicLink(directory.toPath()))
+                buffer.read(entry, Files.newInputStream(content(entry).toPath(), NOFOLLOW_LINKS))
+            }
+        if (text == null) {
+            unreadable = entry
+            return null
+        }
+        return Chapter(info.number, info.title, info.textKey, text.toString())
     }
 
-    private fun installed(): Copy? = local {
-        val catalog = decode(index.inputStream().limited(INDEX_LIMIT))
-        Copy(catalog) { content(it).inputStream() }
+    private fun prepare(
+        catalog: Catalog,
+        keep: MutableSet<String>,
+        allowDisk: Boolean = true,
+        missing: ((Entry, ChapterBuffer) -> Int)? = null,
+    ): Book {
+        val buffer = ChapterBuffer()
+        val chapters = catalog.entries.map { entry ->
+            val length = asset(entry, buffer)?.length ?: run {
+                if (!allowDisk) throw IOException("Missing asset ${entry.number}")
+                val file = content(entry)
+                keep += file.name
+                local { buffer.read(entry, Files.newInputStream(file.toPath(), NOFOLLOW_LINKS)).length }
+                    ?: missing?.invoke(entry, buffer)
+                    ?: throw IOException("Missing chapter ${entry.number}")
+            }
+            ChapterInfo(entry, length)
+        }
+        return Book(catalog.title, catalog.author, catalog.revision, chapters)
     }
 
-    private fun bundled(): Copy? = local {
-        val catalog = decode(assets(INDEX_NAME).limited(INDEX_LIMIT))
-        Copy(catalog) { assets(it.file) }
+    /** Only prune our own digest files after checking every replacement, including APK bytes. */
+    private fun prune(keep: Set<String>) {
+        directory.listFiles()?.forEach { file ->
+            if (file.name !in keep && contentFile.matches(file.name) &&
+                Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) file.delete()
+        }
     }
-
-    private fun copies(bundle: Copy?) =
-        listOfNotNull(installed(), bundle).sortedByDescending { it.catalog.revision }
 
     fun load(): Book? = synchronized(lock) {
-        copies(bundled()).firstNotNullOfOrNull { copy -> local { copy.read() } }
+        val allowDisk = Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS)
+        if (allowDisk) partial.delete()
+        val saved = if (allowDisk) installed() else null
+        val candidates = copies(saved)
+        candidates.firstNotNullOfOrNull { catalog ->
+            val keep = mutableSetOf<String>()
+            val verified = local { prepare(catalog, keep, allowDisk) } ?: return@firstNotNullOfOrNull null
+            // Preserve a damaged newer edition for a later repair when only the fallback opens.
+            if (allowDisk && catalog === candidates.first() && (saved != null || !index.exists())) {
+                if (catalog === bundle && keep.isEmpty()) index.delete()
+                prune(keep)
+                if (keep.isEmpty()) directory.delete() // Only succeeds when empty.
+            }
+            verified
+        }
     }
 
     fun refresh(current: Book?, remote: OpenFile): Book = synchronized(lock) {
-        val bytes = remote(INDEX_NAME).limited(INDEX_LIMIT)
+        check(!Files.isSymbolicLink(directory.toPath()))
+        val bytes = remote(INDEX_NAME).indexBytes()
         val next = decode(bytes)
-        val bundle = bundled()
-        val copies = copies(bundle)
-        // Another reader or a newer APK may already have installed a more recent edition.
+        val copies = copies(installed())
         for (copy in copies) {
-            if (copy.catalog.revision <= (current?.revision ?: 0)) break
-            if (copy.catalog.revision < next.revision) break
-            local { copy.read() }?.let { return it }
+            if (copy.revision <= (current?.revision ?: 0)) break
+            if (copy.revision < next.revision) break
+            local { prepare(copy, mutableSetOf()) }?.let { return it }
         }
-        if (current != null && next.revision <= current.revision) return current
-
-        val previousCount = maxOf(current?.chapters?.size ?: 0, copies.firstOrNull()?.catalog?.entries?.size ?: 0)
+        if (current != null && next.revision <= current.revision) {
+            val failed = unreadable
+            if (next.revision < current.revision || failed == null ||
+                current.chapters.getOrNull(failed.number - 1)?.entry != failed) return current
+            // A file disappeared after opening the index. Only repair the exact same edition.
+            require(current.title == next.title && current.author == next.author &&
+                current.chapters.map { it.entry } == next.entries)
+        }
+        val previousCount = maxOf(current?.chapters?.size ?: 0, copies.firstOrNull()?.entries?.size ?: 0)
         require(next.entries.size >= previousCount)
 
         check(directory.isDirectory || directory.mkdirs())
-        val packaged = bundle?.catalog?.entries?.associateBy(Entry::sha).orEmpty()
         val added = mutableListOf<File>()
+        val keep = mutableSetOf<String>()
         try {
-            val chapters = next.entries.map { entry ->
+            val book = prepare(next, keep) { entry, buffer ->
+                val length = buffer.read(entry, remote(entry.file)).length
                 val target = content(entry)
-                if (target.isFile) {
-                    local { entry.verify(target.inputStream().limited(entry.size)) }?.let { return@map it }
-                }
-                val existing = packaged[entry.sha]?.let { old ->
-                    local {
-                        val raw = assets(old.file).limited(entry.size)
-                        raw to entry.verify(raw)
-                    }
-                }
-                val (raw, chapter) = existing ?: remote(entry.file).limited(entry.size).let {
-                    it to entry.verify(it)
-                }
                 if (!target.exists()) added += target
-                replace(target, raw)
-                chapter
+                replace(target, buffer::writeTo)
+                length
             }
-            replace(index, bytes)
+            replace(index) { it.write(bytes) }
+            unreadable = null
             added.clear()
-            val active = next.entries.mapTo(mutableSetOf()) { content(it).name }
-            directory.listFiles()?.filter { contentFile.matches(it.name) && it.name !in active }
-                ?.forEach { it.delete() }
-            Book(next.title, next.author, next.revision, chapters)
+            prune(keep)
+            book
         } finally {
             // Interrupted downloads can never remove a file referenced by the previous index.
             added.forEach { it.delete() }
         }
     }
 
-    private fun replace(target: File, bytes: ByteArray) {
-        val partial = directory.resolve("incoming.part")
+    private fun replace(target: File, write: (OutputStream) -> Unit) {
+        check(!Files.isSymbolicLink(partial.toPath()))
         try {
             partial.outputStream().use {
-                it.write(bytes)
+                write(it)
                 it.fd.sync()
             }
             Files.move(partial.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)

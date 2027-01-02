@@ -4,6 +4,7 @@ import java.nio.charset.CharacterCodingException
 import java.security.MessageDigest
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.EOFException
 
 internal fun entry(number: Int, bytes: ByteArray, file: String = number.toString().padStart(3, '0') + ".txt"): Entry {
     val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -15,8 +16,10 @@ class BookTest {
     private val first = entry(1, raw)
 
     @Test fun verifyOriginalBytesBeforeTrimmingAndKeepProgressKeys() {
-        val chapter = first.verify(raw)
-        assertEquals("Снег", chapter.text)
+        val text = ChapterBuffer().read(first, raw.inputStream())
+        val chapter = ChapterInfo(first, text.length)
+        assertEquals("Снег", text.toString())
+        assertEquals(4, chapter.length)
         assertEquals(first.sha.take(16), chapter.textKey)
         val book = Book("Тест", "Автор", 1, listOf(chapter))
         assertSame(chapter, book.chapter(1))
@@ -25,15 +28,18 @@ class BookTest {
     }
 
     @Test fun rejectsShortLongCorruptBlankOrInvalidUtf8() {
-        for (body in listOf(raw.copyOf(raw.size - 1), raw + 0, raw.reversedArray())) {
-            assertThrows(IllegalArgumentException::class.java) { first.verify(body) }
+        val buffer = ChapterBuffer()
+        assertThrows(EOFException::class.java) { buffer.read(first, raw.copyOf(raw.size - 1).inputStream()) }
+        for (body in listOf(raw + 0, raw.reversedArray())) {
+            assertThrows(IllegalArgumentException::class.java) { buffer.read(first, body.inputStream()) }
         }
         val nul = "one\u0000two".toByteArray()
-        assertThrows(IllegalArgumentException::class.java) { entry(1, nul).verify(nul) }
+        assertThrows(IllegalArgumentException::class.java) { buffer.read(entry(1, nul), nul.inputStream()) }
         val invalid = byteArrayOf(-61, 40)
-        assertThrows(CharacterCodingException::class.java) { entry(1, invalid).verify(invalid) }
+        assertThrows(CharacterCodingException::class.java) { buffer.read(entry(1, invalid), invalid.inputStream()) }
         val blank = " \n".toByteArray()
-        assertThrows(IllegalArgumentException::class.java) { entry(1, blank).verify(blank) }
+        assertThrows(IllegalArgumentException::class.java) { buffer.read(entry(1, blank), blank.inputStream()) }
+        assertEquals("Снег", buffer.read(first, raw.inputStream()).toString())
     }
 
     @Test fun onlyOrderedChapterNamesWithinThisRevisionAreValid() {

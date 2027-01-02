@@ -90,7 +90,7 @@ internal class Reader(
     }
 
     private fun anchor(): Int {
-        val text = ui.body.layout ?: return progress.anchor(chapter)
+        val text = ui.body.layout ?: return progress.anchor(chapter.number, chapter.text.length)
         val y = ui.scroll.scrollY
         if (y <= 0) return 0
         if (endVisible && !ui.scroll.canScrollVertically(1)) return END

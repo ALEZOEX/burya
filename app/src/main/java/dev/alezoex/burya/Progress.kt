@@ -60,10 +60,9 @@ internal class Progress(context: Context) {
         }
     }
 
-    fun anchor(chapter: Chapter): Int {
-        val n = chapter.number
+    fun anchor(n: Int, length: Int): Int {
         val position = prefs.getInt("place.$n", 0)
-        return adjustedPosition(position, prefs.getInt("length.$n", 0), chapter.text.length)
+        return adjustedPosition(position, prefs.getInt("length.$n", 0), length)
     }
 
     fun saveReading(chapter: Chapter, offset: Int) = prefs.edit {

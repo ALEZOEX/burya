@@ -17,6 +17,7 @@ class MainActivity : Activity() {
     private lateinit var contents: Contents
     private var book: Book? = null
     private var reader: Reader? = null
+    private var opening: ChapterInfo? = null
     private var resumeChapter = 0
     private val changed: (Book?, Int) -> Unit = { current, notice ->
         if (current == null) contents.status(notice)
@@ -85,6 +86,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() = back()
 
     private fun back() {
+        opening = null
         if (reader != null) {
             reader?.close()
             reader = null
@@ -98,10 +100,25 @@ class MainActivity : Activity() {
 
     private fun open(number: Int, restoring: Boolean = false) {
         val current = book ?: return
-        val chapter = current.chapters.getOrNull(number - 1) ?: return
+        val info = current.chapters.getOrNull(number - 1) ?: return
+        if (opening === info) return
+        opening = info
+        LibrarySession.read(info) { chapter ->
+            if (opening !== info || isFinishing || isDestroyed || isChangingConfigurations) return@read
+            opening = null
+            when {
+                book !== current -> open(number, restoring)
+                chapter == null -> Toast.makeText(this, R.string.chapter_unavailable, Toast.LENGTH_SHORT).show()
+                else -> showChapter(current, chapter, restoring)
+            }
+        }
+    }
+
+    private fun showChapter(current: Book, chapter: Chapter, restoring: Boolean) {
+        val number = chapter.number
         reader?.close()
         progress.openChapter = number
-        val offset = progress.anchor(chapter).let {
+        val offset = progress.anchor(number, chapter.text.length).let {
             if (!restoring && it == END && progress.isRead(number)) 0 else it
         }
         progress.saveReading(chapter, offset)

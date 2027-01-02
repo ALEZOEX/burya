@@ -17,7 +17,7 @@ import dev.alezoex.burya.databinding.FrontBinding
 import kotlin.math.roundToInt
 import java.util.Locale
 
-internal fun Book.search(query: String): List<Chapter> {
+internal fun Book.search(query: String): List<ChapterInfo> {
     val term = query.trim().lowercase().replace('ё', 'е')
     if (term.isEmpty()) return chapters
     val number = term.toIntOrNull()
@@ -35,7 +35,7 @@ internal class Contents(
     private val front = FrontBinding.inflate(activity.layoutInflater, ui.list, false)
     val root get() = ui.root
     private var book: Book? = null
-    private var items = emptyList<Chapter>()
+    private var items = emptyList<ChapterInfo>()
     private var first = state?.getInt("first") ?: 0
     private var offset = state?.getInt("offset") ?: 0
     private var searching = state?.getString("query") != null
@@ -232,8 +232,8 @@ internal class Contents(
             val n = chapter.number
             val read = progress.isRead(n)
             val last = progress.lastRead == n
-            val anchor = progress.anchor(chapter)
-            val fraction = ((anchor - 1.0) / chapter.text.length).coerceIn(0.0, 1.0)
+            val anchor = progress.anchor(n, chapter.length)
+            val fraction = ((anchor - 1.0) / chapter.length).coerceIn(0.0, 1.0)
             row.number.text = String.format(Locale.ROOT, "%02d", n)
             row.title.text = chapter.title
             row.title.typeface = if (last && !read) Typeface.DEFAULT_BOLD else Typeface.DEFAULT

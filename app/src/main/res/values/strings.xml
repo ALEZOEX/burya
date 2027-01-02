@@ -19,6 +19,7 @@
     <string name="resume">Продолжить · Глава %1$d</string>
     <string name="reread">Читать заново</string>
     <string name="chapter">Глава %1$d</string>
+    <string name="chapter_unavailable">Не удалось открыть главу. Проверьте обновления книги.</string>
     <string name="open_chapter">Глава %1$d. %2$s</string>
     <string name="count">Прочитано %1$d из %2$d</string>
     <string name="short_count">%1$d из %2$d</string>

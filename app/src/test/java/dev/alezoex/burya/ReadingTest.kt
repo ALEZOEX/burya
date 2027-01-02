@@ -5,7 +5,7 @@ import org.junit.Test
 
 class ReadingTest {
     private val book = Book("Книга", "Автор", 1, listOf("Озёра", "Путь", "Лес", "Дом")
-        .mapIndexed { i, title -> Chapter(i + 1, title, "sample", "Текст") })
+        .mapIndexed { i, title -> ChapterInfo(entry(i + 1, "Текст".toByteArray()).copy(title = title), 5) })
 
     @Test fun continueStaysOnUnfinishedOrAdvancesOverReadChapters() {
         assertEquals(1, book.resumeNumber(0) { false })

@@ -43,6 +43,13 @@ internal object LibrarySession {
         if (screen === display) screen = null
     }
 
+    fun read(chapter: ChapterInfo, display: (Chapter?) -> Unit) {
+        thread(name = "BuryaPage") {
+            val text = library.read(chapter)
+            main.post { display(text) }
+        }
+    }
+
     fun refresh(manual: Boolean = false) {
         if (!hasSource) return
         if (manual) {
