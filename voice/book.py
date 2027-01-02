@@ -7,7 +7,6 @@ import shutil
 import tempfile
 import wave
 from pathlib import Path
-from zipfile import ZIP_STORED, ZipFile
 
 import cast
 from render import RATE, ROOT, SPEAKERS, render
@@ -17,9 +16,28 @@ MAX_CHAPTERS = 999
 MIB = 1024 * 1024
 
 
+def book_labels(config: dict) -> dict:
+    """Return just the optional title and author shown in the Android reader."""
+    fields = {}
+    for key in ("title", "author"):
+        if key not in config:
+            continue
+        value = config[key]
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or len(value.encode("utf-16-le")) > 400
+            or not value.isprintable()
+        ):
+            raise ValueError(f"Для {key} нужна одна строка не длиннее 200 символов")
+        fields[key] = value.strip()
+    return fields
+
+
 def verify_destination(source: Path, dest: Path):
-    if dest.is_symlink() or source.resolve() == dest.resolve():
-        raise ValueError("Выберите отдельный каталог для файлов APK")
+    src, out = source.resolve(), dest.resolve()
+    if dest.is_symlink() or src == out or src in out.parents or out in src.parents:
+        raise ValueError("Выберите отдельную папку для подготовленной книги")
     if not dest.exists() or (dest.is_dir() and not any(dest.iterdir())):
         return
     index = dest / "book.json"
@@ -45,7 +63,7 @@ def read_config(source: Path):
     meta = source / "book.json"
     config = json.loads(meta.read_text(encoding="utf-8-sig")) if meta.exists() else {}
     if not isinstance(config, dict) or "chapters" in config:
-        raise ValueError("Нужен исходный каталог книги, а не подготовленные файлы APK")
+        raise ValueError("Укажите исходный каталог книги с названиями глав")
     titles = config.get("titles", DEFAULT_TITLES)
     if (
         not isinstance(titles, list)
@@ -84,47 +102,6 @@ def check_vox(source: Path, audio: Path):
         raise ValueError(message)
 
 
-def package_book(folder: Path, output: Path):
-    """Export only the files named by the catalogue. Never zip the whole working directory."""
-    if (
-        output.suffix.lower() != ".zip"
-        or output.is_symlink()
-        or folder.resolve() in output.resolve().parents
-    ):
-        raise ValueError("Для книги нужен отдельный файл .zip вне каталога глав")
-    index = folder / "book.json"
-    if index.is_symlink() or index.stat().st_size > 512 * 1024:
-        raise ValueError("Некорректный файл book.json")
-    data = index.read_bytes()
-    meta = json.loads(data)
-    chapters = meta.get("chapters", [])
-    if meta.get("format") != "burya-1" or not 1 <= len(chapters) <= MAX_CHAPTERS:
-        raise ValueError("Сначала подготовьте каталог глав")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=output.parent) as work:
-        tmp = Path(work) / "export.zip"
-        with ZipFile(tmp, "w", compression=ZIP_STORED) as archive:
-            archive.writestr("book.json", data)
-            for n, chapter in enumerate(chapters, 1):
-                if chapter.get("number") != n:
-                    raise ValueError("Нарушена нумерация глав")
-                for field, ext in (("text", "txt"), ("audio", "wav")):
-                    if field == "audio" and chapter["durationMs"] == 0:
-                        continue
-                    path = folder / f"{n:03}.{ext}"
-                    if path.is_symlink() or path.stat().st_size != chapter[field + "Bytes"]:
-                        raise ValueError(f"Проверьте файл {path.name}")
-                    digest = hashlib.sha256()
-                    with path.open("rb") as source, archive.open(path.name, "w") as asset:
-                        while chunk := source.read(1024 * 1024):
-                            digest.update(chunk)
-                            asset.write(chunk)
-                    if digest.hexdigest() != chapter[field + "Sha256"]:
-                        raise ValueError(f"После сборки изменился {path.name}")
-        tmp.replace(output)
-    print(output, "—", output.stat().st_size, "байт")
-
-
 def duration_ms(path: Path):
     try:
         with wave.open(str(path), "rb") as wav:
@@ -141,11 +118,12 @@ def duration_ms(path: Path):
 def compile_book(source: Path, dest: Path, speaker: str, silent: set[int]):
     old_files = verify_destination(source, dest) or set()
     config = read_config(source)
+    labels = book_labels(config)
     titles = config.get("titles", DEFAULT_TITLES)
     if not silent <= set(range(1, len(titles) + 1)) or speaker not in SPEAKERS:
         raise ValueError("Проверьте номера глав и голос")
     dest.parent.mkdir(exist_ok=True, parents=True)
-    # Validate both chapters in staging before touching the current book.
+    # Validate every chapter in staging before touching the current book.
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         work = Path(tmp)
         model = None
@@ -198,6 +176,7 @@ def compile_book(source: Path, dest: Path, speaker: str, silent: set[int]):
         voice = config.get("voice", " / ".join(dict.fromkeys(voices))) if voices else "Только текст"
         index = {
             "format": "burya-1",
+            **labels,
             "edition": config.get("edition", "Личная копия"),
             "description": config.get("description", "Локальное издание"),
             "voice": voice,
@@ -245,7 +224,6 @@ if __name__ == "__main__":
     inputs.add_argument("source", type=Path, nargs="?", help="Каталог с book.json, 001.txt и т. д.")
     inputs.add_argument("--demo", action="store_true", help="Две пробные сцены из samples")
     parser.add_argument("--dest", type=Path)
-    parser.add_argument("--zip", type=Path, help="Один файл с главами для импорта на телефоне")
     parser.add_argument("--speaker", default="aidar", choices=SPEAKERS)
     parser.add_argument("--no-audio", type=int, action="append", default=[], metavar="N")
     args = parser.parse_args()
@@ -254,5 +232,3 @@ if __name__ == "__main__":
         compile_demo(dest, args.speaker, set(args.no_audio))
     else:
         compile_book(args.source, dest, args.speaker, set(args.no_audio))
-    if args.zip:
-        package_book(dest, args.zip)
