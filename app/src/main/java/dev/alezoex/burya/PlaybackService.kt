@@ -161,8 +161,9 @@ class PlaybackService : MediaSessionService() {
         }
         if (chapter == null || player.playbackState == Player.STATE_IDLE) {
             val metadata = MediaMetadata.Builder()
-                .setTitle(next.title).setArtist(getString(R.string.title))
-                .setAlbumTitle(getString(R.string.author))
+                .setTitle(next.title)
+                .setArtist(Library.book.author.takeIf { it.isNotEmpty() })
+                .setAlbumTitle(Library.book.title.ifEmpty { getString(R.string.app_name) })
                 .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
                 .build()
             val local = audio.available

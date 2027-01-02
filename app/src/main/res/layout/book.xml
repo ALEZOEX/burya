@@ -30,13 +30,14 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:paddingHorizontal="24dp" android:paddingBottom="15dp">
                 <TextView style="@style/Heading" android:id="@+id/bookTitle"
-                    android:text="@string/title" android:shadowRadius="10"
+                    android:text="@string/app_name" android:shadowRadius="10"
                     android:shadowDy="1" android:shadowColor="#CC101217"
                     android:autoSizeTextType="uniform" android:autoSizeMinTextSize="23sp"
                     android:autoSizeMaxTextSize="39sp" android:autoSizeStepGranularity="1sp"
-                    android:maxLines="1" android:gravity="bottom" android:layout_height="62dp"/>
+                    android:maxLines="2" android:ellipsize="end" android:gravity="bottom" android:layout_height="96dp"/>
                 <TextView style="@style/Caption" android:layout_marginTop="6dp"
-                    android:textSize="16sp" android:textColor="@color/paper" android:text="@string/author"/>
+                    android:id="@+id/bookAuthor" android:textSize="16sp" android:textColor="@color/paper"
+                    android:maxLines="2" android:ellipsize="end"/>
             </LinearLayout>
         </FrameLayout>
         <LinearLayout android:id="@+id/actions" android:layout_width="match_parent" android:layout_height="wrap_content"

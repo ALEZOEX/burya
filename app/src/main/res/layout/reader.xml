@@ -10,7 +10,7 @@
         <TextView android:id="@+id/readerTitle" android:layout_width="0dp"
             android:layout_height="match_parent" android:layout_weight="1"
             android:gravity="center" android:textSize="16sp" android:textColor="@color/paper"
-            android:text="@string/title" android:maxLines="1" android:ellipsize="end"
+            android:text="@string/app_name" android:maxLines="1" android:ellipsize="end"
             android:fontFamily="sans-serif-medium"/>
         <Button android:id="@+id/type" style="@style/Action"
             android:layout_weight="0" android:layout_width="52dp" android:layout_height="48dp"

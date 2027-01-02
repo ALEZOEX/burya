@@ -40,7 +40,14 @@ private fun parseCatalog(json: JSONObject, directory: File): Book {
         }
         Chapter(number, title, duration, asset("text", "txt"), audio)
     }
-    return Book(json.getString("edition"), json.getString("description"), json.getString("voice"), chapters)
+    fun label(key: String): String {
+        if (!json.has(key)) return ""
+        val value = json.get(key)
+        require(value is String)
+        return value.trim().also { require(it.length in 1..200) }
+    }
+    return Book(label("title"), label("author"), json.getString("edition"),
+        json.getString("description"), json.getString("voice"), chapters)
 }
 
 /** Keep current server metadata alongside the local view while previous editions are on disk. */
@@ -126,10 +133,8 @@ internal class Catalog private constructor(
                 fun reuse(file: BookFile) = old.files.firstOrNull(file::sameContent) ?: file
                 chapter.copy(text = reuse(chapter.text), audio = chapter.audio?.let(::reuse))
             }
-            val book = previous.book.takeIf {
-                it.edition == selected.edition && it.description == selected.description &&
-                    it.voice == selected.voice && it.chapters == chapters
-            } ?: Book(selected.edition, selected.description, selected.voice, chapters)
+            val next = selected.copy(chapters = chapters)
+            val book = if (previous.book == next) previous.book else next
             return Catalog(book, latest, if (changed) visible else latest)
         }
     }

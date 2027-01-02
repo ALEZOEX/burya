@@ -19,7 +19,9 @@ data class Chapter(
     val files get() = listOfNotNull(text, audio)
 }
 
-class Book(
+data class Book(
+    val title: String = "",
+    val author: String = "",
     val edition: String = "",
     val description: String = "",
     val voice: String = "",

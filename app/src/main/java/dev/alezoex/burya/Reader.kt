@@ -37,6 +37,7 @@ class Reader(
     private var timerMs = 0L
 
     init {
+        view.readerTitle.text = book.title.ifEmpty { activity.getString(R.string.app_name) }
         view.up.setOnClickListener { onBack() }
         view.type.setOnClickListener { chooseFont() }
         view.kicker.text = activity.getString(R.string.chapter_label, chapter.number, book.edition)

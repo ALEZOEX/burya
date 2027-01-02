@@ -178,12 +178,16 @@ class MainActivity : Activity() {
         val fraction = if (book.chapters.isEmpty()) 0.59f else 0.445f
         val height = (resources.configuration.screenHeightDp * fraction).roundToInt().coerceIn(280, 525)
         view.hero.layoutParams.height = dp(height)
+        val title = book.title.ifEmpty { getString(R.string.app_name) }
+        view.bookTitle.text = title
+        view.bookAuthor.text = book.author
+        view.bookAuthor.visibility = if (book.author.isEmpty()) View.GONE else View.VISIBLE
         Updates.bindNotice(view.updateNotice)
         view.updateNotice.setOnClickListener { Updates.show(this) }
         view.info.setOnClickListener {
-            AlertDialog.Builder(this).setTitle(R.string.title)
+            AlertDialog.Builder(this).setTitle(title)
                 .setMessage(if (book.chapters.isEmpty()) getString(R.string.empty_info) else
-                    getString(R.string.info_text, getString(R.string.author), book.description, book.voice))
+                    listOf(book.author, book.description, book.voice).filter { it.isNotBlank() }.joinToString("\n\n"))
                 .setNeutralButton(R.string.updates) { _, _ -> Updates.show(this) }
                 .setPositiveButton(R.string.done, null).show()
         }
