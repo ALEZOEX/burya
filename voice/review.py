@@ -220,6 +220,11 @@ def main():
     cli.add_argument("source", type=Path)
     cli.add_argument("--audio", type=Path, help="Проверить копию той же записи, например MP3")
     cli.add_argument(
+        "--pitch",
+        action="store_true",
+        help="Сравнить высоту голоса в репликах каждой роли по исходному WAV",
+    )
+    cli.add_argument(
         "--model", type=Path, help="Дополнительно сверить речь через локальную модель faster-whisper"
     )
     cli.add_argument("--threads", type=int, choices=range(1, 65), default=2, metavar="N")
@@ -229,7 +234,15 @@ def main():
     signature = cast.digest(audio)
     edges, missing = transitions(data["clips"], levels(audio, data["durationMs"]))
     mismatches = recognize(audio, data, entries, args.model, args.threads) if args.model else None
-    if cast.digest(audio) != signature:
+    pitch_report = None
+    if args.pitch:
+        import pitch
+
+        pitch_report = pitch.review(args.source.with_suffix(".wav"), data["clips"])
+    if (
+        cast.digest(audio) != signature
+        or cast.digest(args.source.with_suffix(".wav")) != data["wavSha256"]
+    ):
         cli.error("Запись изменилась во время проверки")
     report = {
         "audioSha256": signature,
@@ -239,6 +252,7 @@ def main():
         "unmeasured": missing,
         "medianAbsLU": round(median(abs(e["deltaLU"]) for e in edges), 2) if edges else None,
         "speechDifferences": mismatches,
+        "pitch": pitch_report,
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
