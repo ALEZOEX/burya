@@ -9,6 +9,7 @@ import wave
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
+import cast
 from render import RATE, ROOT, SPEAKERS, render
 
 DEFAULT_TITLES = ["Путь «Солнца»", "Мечты и реальность"]
@@ -78,6 +79,8 @@ def check_vox(source: Path, audio: Path):
     info = json.loads(timeline.read_bytes())
     expected = {"sourceSha256": source, "planSha256": plan, "wavSha256": audio}
     if not isinstance(info, dict) or any(info.get(k) != digest_for(v) for k, v in expected.items()):
+        raise ValueError(message)
+    if not cast.check_inputs(source, info):
         raise ValueError(message)
 
 

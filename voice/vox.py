@@ -13,6 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
+import cast
+import mix
 from direction import chunks, number, words
 from render import RATE, TOOLS, trim
 
@@ -47,13 +49,17 @@ class Line:
     temp: float
     gain_db: float
     pause_ms: int
+    speaker: str = cast.NARRATOR_ID
+    hold: mix.Hold | None = None
 
     def cached(self, voice, cache=CACHE):
+        if isinstance(voice, dict):
+            voice = voice[self.speaker]
         params = ["vox-1", voice, self.prompt, self.seed, self.temp, MAX_TOKENS]
         return cache / (hashlib.sha256(encode(params).encode()).hexdigest() + ".wav")
 
 
-def make_plan(text):
+def make_plan(text, lexicon=None):
     entries = []
     for n, paragraph in enumerate(filter(str.strip, text.splitlines()), 1):
         parts = list(chunks(paragraph.strip().lstrip("— "), 194))
@@ -66,6 +72,10 @@ def make_plan(text):
                     "pause_ms": 340 if i == len(parts) else 170,
                 }
             )
+            if lexicon is not None:
+                spoken = cast.pronunciations(part, lexicon)
+                if spoken != part:
+                    entries[-1]["spoken"] = spoken
     if not entries:
         raise ValueError("Пустой текст")
     return entries
@@ -74,7 +84,19 @@ def make_plan(text):
 def parse(text, entries):
     if not isinstance(entries, list) or not entries:
         raise ValueError("Нужен непустой список фраз")
-    allowed = {"id", "style", "text", "spoken", "pause_ms", "gain_db", "seed", "temp"}
+    allowed = {
+        "id",
+        "style",
+        "text",
+        "spoken",
+        "pause_ms",
+        "gain_db",
+        "seed",
+        "temp",
+        "speaker",
+        "spell",
+        "hold",
+    }
     ids, result = set(), []
     for i, row in enumerate(entries, 1):
         if not isinstance(row, dict) or row.keys() - allowed:
@@ -83,6 +105,9 @@ def parse(text, entries):
         if not isinstance(tag, str) or not re.fullmatch(r"[\w-]{1,80}", tag) or tag in ids:
             raise ValueError(f"Нужен уникальный id фразы {i}")
         ids.add(tag)
+        speaker = row.get("speaker", cast.NARRATOR_ID)
+        if not isinstance(speaker, str) or not cast.SPEAKER.fullmatch(speaker):
+            raise ValueError(f"{tag} — нужен идентификатор голоса")
         style, spoken = row.get("style", NARRATOR), row.get("spoken", line)
         if not all(isinstance(v, str) and v.strip() for v in (line, spoken, style)):
             raise ValueError(f"{tag} — нет текста или описания подачи")
@@ -90,6 +115,11 @@ def parse(text, entries):
             raise ValueError(f"{tag} — сократите пометку или разделите фразу")
         if not words(line) or words(line) != words(spoken):
             raise ValueError(f"{tag} — подсказка произношения меняет слова")
+        if spoken.count("+") != line.count("+") or spoken.count("*") != line.count("*"):
+            raise ValueError(f"{tag} — для VoxCPM2 используйте гласные, без + и *")
+        spoken = cast.spell(spoken, row.get("spell", []))
+        if len(spoken) > 260:
+            raise ValueError(f"{tag} — разделите фразу после чтения сокращений")
         result.append(
             Line(
                 tag,
@@ -99,6 +129,8 @@ def parse(text, entries):
                 float(number(row, "temp", 0.9, 0.1, 1.5)),
                 number(row, "gain_db", 0, -12, 6),
                 number(row, "pause_ms", 320, 0, 10000, True),
+                speaker,
+                mix.Hold.parse(row["hold"]) if "hold" in row else None,
             )
         )
     if words(" ".join(r.text for r in result)) != words(text):
@@ -159,8 +191,8 @@ def generate(line, path, reference, threads):
         wav.replace(path)
 
 
-def levelled(path, gain_db):
-    """Use one gain per phrase. Leave its internal dynamics and breath breaks intact."""
+def levelled(path, line, digest, smooth):
+    """Measure the unedited take and optionally tighten pauses before adding a marked hold."""
     check_take(path)
     result = subprocess.run(
         [
@@ -186,59 +218,94 @@ def levelled(path, gain_db):
         check=True,
         timeout=60,
     )
-    summary = result.stderr.decode(errors="replace").split("Summary:")[-1]
+    log = result.stderr.decode(errors="replace")
+    summary = log.split("Summary:")[-1]
     loud = re.search(r"I:\s+(-?[.0-9]+) LUFS", summary)
     peak = re.search(r"Peak:\s+(-?[.0-9]+) dB", summary)
     if not loud or not peak or float(loud[1]) < -55:
         raise ValueError(f"Проверьте громкость записи {path}")
-    gain = min(-21.5 + gain_db - float(loud[1]), -1.5 - float(peak[1]))
-    pcm = trim(np.frombuffer(result.stdout, dtype="<f4")).astype(np.float64)
+    ceiling = -1.5 - float(peak[1])
+    gain = min(-21.5 + line.gain_db - float(loud[1]), ceiling)
+    raw = np.frombuffer(result.stdout, dtype="<f4")
+    pcm = trim(raw).astype(np.float64)
     scaled = pcm * 10 ** (gain / 20)
     if np.max(np.abs(scaled)) >= 1:
         raise ValueError(f"Перегрузка записи {path}")
-    return np.rint(scaled * 32767).astype("<i2").tobytes()
+    head, tail = mix.edge_levels(log, gain, len(raw) / RATE, float(loud[1]) + gain)
+    # A hold is measured on the trimmed take, so do not move its anchor or shorten it.
+    removed_ms = 0
+    if line.hold:
+        scaled = line.hold.insert(scaled, digest)
+    elif smooth:
+        scaled = mix.shorten_gaps(scaled)
+        removed_ms = round(1000 * (len(pcm) - len(scaled)) / RATE)
+    return mix.Clip(scaled, head, tail, *mix.margins(scaled, ceiling - gain), removed_ms=removed_ms)
 
 
-def assemble(source, lines, voice, cache=CACHE):
-    """Stream one clip at a time. A failed mix leaves the previous WAV in place."""
+def mixed_clips(lines, voice, cache, smooth):
+    previous = None
+    for line in lines:
+        path = line.cached(voice, cache)
+        digest = sha(path)
+        current = levelled(path, line, digest, smooth)
+        if previous:
+            if smooth:
+                previous[-1].join(current, same_speaker=previous[0].speaker == line.speaker)
+            yield previous
+        previous = (line, path, digest, current)
+    if previous:
+        yield previous
+
+
+def assemble(source, lines, voice, cache=CACHE, *, smooth=False):
+    """Stream adjacent takes. A failed mix leaves the previous WAV in place."""
     output, timeline = source.with_suffix(".wav"), source.with_suffix(".timeline.json")
-    data = {"sourceSha256": sha(source), "clips": []}
+    data = {"sourceSha256": sha(source), "smooth": smooth, "clips": []}
+    speakers = {line.speaker for line in lines}
+    data.update(cast.inputs(source, speakers))
+    if data["voices"] and (
+        not isinstance(voice, dict)
+        or any(voice.get(k, [None])[-1] != v for k, v in data["voices"].items())
+    ):
+        raise ValueError("Голоса главы изменились")
+    text = cast.script(source)
     plan = source.with_suffix(".vox.json")
     if plan.exists():
         raw = plan.read_bytes()
-        if lines != parse(source.read_text(encoding="utf-8-sig"), json.loads(raw)):
+        if lines != parse(text, json.loads(raw)):
             raise ValueError("План озвучки изменился")
         data["planSha256"] = hashlib.sha256(raw).hexdigest()
-    if not lines or words(" ".join(line.text for line in lines)) != words(
-        source.read_text(encoding="utf-8-sig")
-    ):
+    if not lines or words(" ".join(line.text for line in lines)) != words(text):
         raise ValueError("Текст главы изменился. Проверьте план озвучки")
     with tempfile.TemporaryDirectory(dir=source.parent) as work:
         audio, index = Path(work) / "chapter.wav", Path(work) / "timeline.json"
         with wave.open(str(audio), "wb") as w:
             w.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
             w.writeframesraw(bytes(2 * RATE * 150 // 1000))
-            for line in lines:
-                path = line.cached(voice, cache)
+            for line, path, digest, clip in mixed_clips(lines, voice, cache, smooth):
                 start = round(w.getnframes() * 1000 / RATE)
-                w.writeframesraw(levelled(path, line.gain_db))
+                w.writeframesraw(clip.pcm16())
                 end = round(w.getnframes() * 1000 / RATE)
                 data["clips"].append(
                     {
                         "id": line.id,
+                        "speaker": line.speaker,
                         "startMs": start,
                         "endMs": end,
                         "text": line.text,
                         "take": path.stem,
-                        "audioSha256": sha(path),
+                        "audioSha256": digest,
+                        "mix": clip.changes(),
                     }
                 )
                 w.writeframesraw(bytes(2 * RATE * line.pause_ms // 1000))
             data["durationMs"] = round(w.getnframes() * 1000 / RATE)
         data["wavSha256"] = sha(audio)
         index.write_text(encode(data), encoding="utf-8")
-        if sha(source) != data["sourceSha256"] or (
-            "planSha256" in data and sha(plan) != data["planSha256"]
+        if (
+            not cast.check_inputs(source, data)
+            or sha(source) != data["sourceSha256"]
+            or ("planSha256" in data and sha(plan) != data["planSha256"])
         ):
             raise ValueError("Глава или план изменились во время сборки")
         audio.replace(output)
@@ -265,15 +332,22 @@ def main():
     mode.add_argument("--mix-only", action="store_true", help="собрать из готовых дублей без синтеза")
     mode.add_argument("--find", metavar="ММ:СС", help="найти фразу по времени в записи")
     cli.add_argument("--reference", type=Path, default=LAB / "takes/ref.wav")
+    cli.add_argument("--lexicon", type=Path, help="Проверенные подсказки при создании плана")
+    cli.add_argument("--smooth", action="store_true", help="сгладить стыки и сократить длинные паузы")
     cli.add_argument("--threads", type=int, choices=range(1, 65), default=5, metavar="N")
     args = cli.parse_args()
     source = args.source
     if source.suffix.lower() != ".txt":
         cli.error("Выберите исходную главу .txt")
     plan = source.with_suffix(".vox.json")
-    text = source.read_text(encoding="utf-8-sig")
+    text = cast.script(source)
+    if args.lexicon and not args.init:
+        cli.error("--lexicon применяется только при создании плана с --init")
+    if args.smooth and (args.init or args.find is not None):
+        cli.error("--smooth применяется при сборке главы")
     if args.init:
-        entries = make_plan(text)
+        hints = json.loads(args.lexicon.read_text(encoding="utf-8-sig")) if args.lexicon else {}
+        entries = make_plan(text, hints)
         parse(text, entries)
         if plan.exists():
             cli.error(f"План {plan} уже существует")
@@ -283,8 +357,11 @@ def main():
         return
     if args.find is not None:
         data = json.loads(source.with_suffix(".timeline.json").read_text(encoding="utf-8"))
-        if data["sourceSha256"] != sha(source) or data["wavSha256"] != sha(
-            source.with_suffix(".wav")
+        if (
+            not cast.check_inputs(source, data)
+            or data.get("sourceSha256") != sha(source)
+            or data.get("wavSha256") != sha(source.with_suffix(".wav"))
+            or ("planSha256" in data and (not plan.exists() or data["planSha256"] != sha(plan)))
         ):
             cli.error("Карта относится к другой версии главы")
         clip = locate(data, args.find)
@@ -292,16 +369,22 @@ def main():
         return
     original = plan.read_bytes()
     lines = parse(text, json.loads(original))
-    voice = voice_id(args.reference)
+    refs = cast.cast_for(source, {line.speaker for line in lines})
+    if refs:
+        weights = [sha(MODEL), sha(PROJECTOR)]
+        voice = {k: [*weights, v[1]] for k, v in refs.items()}
+    else:
+        voice = voice_id(args.reference)
     missing = {line.cached(voice): line for line in lines if not line.cached(voice).is_file()}
     if args.mix_only and missing:
         cli.error("Нет записей для " + ", ".join(line.id for line in missing.values()))
     for i, (path, line) in enumerate(missing.items(), 1):
         print(f"[{i}/{len(missing)}] {line.id}", flush=True)
-        generate(line, path, args.reference, args.threads)
-    if plan.read_bytes() != original or source.read_text(encoding="utf-8-sig") != text:
+        ref = refs[line.speaker][0] if refs else args.reference
+        generate(line, path, ref, args.threads)
+    if plan.read_bytes() != original or cast.script(source) != text:
         cli.error("План или глава изменились во время записи. Проверьте файлы и повторите сборку")
-    mixed = assemble(source, lines, voice)
+    mixed = assemble(source, lines, voice, smooth=args.smooth)
     print(
         f"{source.with_suffix('.wav')} — {mixed['durationMs'] / 1000:.2f} с, новых дублей {len(missing)}"
     )
