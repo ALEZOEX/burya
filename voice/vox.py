@@ -51,6 +51,7 @@ class Line:
     pause_ms: int
     speaker: str = cast.NARRATOR_ID
     hold: mix.Hold | None = None
+    tempo: float = 1.0
 
     def cached(self, voice, cache=CACHE):
         if isinstance(voice, dict):
@@ -96,6 +97,7 @@ def parse(text, entries):
         "speaker",
         "spell",
         "hold",
+        "tempo",
     }
     ids, result = set(), []
     for i, row in enumerate(entries, 1):
@@ -120,6 +122,9 @@ def parse(text, entries):
         spoken = cast.spell(spoken, row.get("spell", []))
         if len(spoken) > 260:
             raise ValueError(f"{tag} — разделите фразу после чтения сокращений")
+        tempo = number(row, "tempo", 1.0, 0.8, 1.2)
+        if "hold" in row and tempo != 1:
+            raise ValueError(f"{tag} — изменение темпа смещает размеченную паузу hold")
         result.append(
             Line(
                 tag,
@@ -131,6 +136,7 @@ def parse(text, entries):
                 number(row, "pause_ms", 320, 0, 10000, True),
                 speaker,
                 mix.Hold.parse(row["hold"]) if "hold" in row else None,
+                tempo,
             )
         )
     if words(" ".join(r.text for r in result)) != words(text):
@@ -192,8 +198,11 @@ def generate(line, path, reference, threads):
 
 
 def levelled(path, line, digest, smooth):
-    """Measure the unedited take and optionally tighten pauses before adding a marked hold."""
+    """Measure after any timing edit so peak and edge levels match the rendered sound."""
     check_take(path)
+    filters = "ebur128=peak=true"
+    if line.tempo != 1:
+        filters = f"atempo={line.tempo},{filters}"
     result = subprocess.run(
         [
             "ffmpeg",
@@ -205,7 +214,7 @@ def levelled(path, line, digest, smooth):
             "-i",
             str(path),
             "-af",
-            "ebur128=peak=true",
+            filters,
             "-ar",
             str(RATE),
             "-ac",
@@ -295,7 +304,7 @@ def assemble(source, lines, voice, cache=CACHE, *, smooth=False):
                         "text": line.text,
                         "take": path.stem,
                         "audioSha256": digest,
-                        "mix": clip.changes(),
+                        "mix": {**clip.changes(), "tempo": line.tempo},
                     }
                 )
                 w.writeframesraw(bytes(2 * RATE * line.pause_ms // 1000))

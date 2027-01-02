@@ -62,7 +62,11 @@ class VoxTests(unittest.TestCase):
         for bad in (
             {"spoken": "Другие слова!"},
             {"spoken": " "},
-            {"tempo": 0.9},
+            {"tempo": 0.79},
+            {"tempo": 1.21},
+            {"tempo": True},
+            {"tempo": float("nan")},
+            {"unknown": 1},
             {"seed": True},
             {"style": "break)prompt"},
             {"id": "../01"},
@@ -84,6 +88,27 @@ class VoxTests(unittest.TestCase):
         ):
             self.assertNotEqual(changed.cached(self.voice), path)
         self.assertNotEqual(one.cached([*self.voice[:2], "another-speaker"]), path)
+
+    def test_tempo_cannot_move_a_marked_pause(self):
+        hold = {"at_ms": 100, "extra_ms": 150, "sha256": "a" * 64}
+        self.entries[1].update(tempo=0.9, hold=hold)
+        with self.assertRaisesRegex(ValueError, "hold"):
+            vox.parse(self.text, self.entries)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "requires ffmpeg")
+    def test_tempo_only_changes_the_selected_take_at_mix_time(self):
+        for line in self.lines:
+            self.noise(line.cached(self.voice, self.root))
+        baseline = vox.assemble(self.source, self.lines, self.voice, self.root)
+        self.entries[-1].update(tempo=0.85, pause_ms=1600)
+        rows = vox.parse(self.text, self.entries)
+        mixed = vox.assemble(self.source, rows, self.voice, self.root, smooth=True)
+        old, new = baseline["clips"][-1], mixed["clips"][-1]
+        self.assertEqual(new["audioSha256"], old["audioSha256"])
+        self.assertEqual(new["startMs"], old["startMs"])
+        self.assertEqual(new["mix"]["tempo"], 0.85)
+        self.assertAlmostEqual(new["endMs"] - new["startMs"], 1000 / 0.85, delta=50)
+        self.assertEqual(mixed["durationMs"] - new["endMs"], 1600)
 
     def test_failed_render_never_installs_partial_take(self):
         path = self.root / "test.wav"
