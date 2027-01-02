@@ -16,7 +16,7 @@ __pycache__/
 *.pt
 .ruff_cache/
 
-# Chapters, narration and local experiments stay on this machine.
+# Keep chapter files, recordings and experiments out of the source tree.
 /samples/preview/
 /samples/*-mat.json
 /samples/mat.json
