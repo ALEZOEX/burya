@@ -23,6 +23,7 @@ internal class Reader(
     open: (Int) -> Unit,
 ) {
     private val ui = ReaderBinding.inflate(activity.layoutInflater)
+    private val selection = SelectionActions(activity, ui, chapter, book.revision)
     val root get() = ui.root
     private var restoring = true
     private var endVisible = false
@@ -45,7 +46,7 @@ internal class Reader(
                 ui.article.layoutParams.width = activity.dp(660)
                 ui.toolbar.layoutParams.width = activity.dp(660)
             }
-            if (screenWidthDp / fontScale < 280) ui.percent.isVisible = false
+            if (screenWidthDp / fontScale < 340) ui.percent.isVisible = false
             if (screenWidthDp < 355 || fontScale > 1.2f) {
                 ui.article.setPaddingRelative(activity.dp(16), activity.dp(18), activity.dp(16), activity.dp(18))
             }
@@ -101,7 +102,15 @@ internal class Reader(
         if (!restoring) progress.saveReading(chapter, anchor())
     }
 
+    fun refreshCorrections() = selection.refresh()
+
+    fun beforeRecreate() {
+        save()
+        ui.body.clearFocus()
+    }
+
     fun close() {
+        selection.dismissNotice()
         root.removeCallbacks(checkpoint)
         ui.scroll.setOnScrollChangeListener(null)
         save()

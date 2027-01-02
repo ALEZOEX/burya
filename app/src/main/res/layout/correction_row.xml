@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingHorizontal="22dp" android:minHeight="80dp">
+    <View style="@style/Line"/>
+    <TextView android:id="@+id/location" style="@style/Caption" android:layout_width="match_parent"
+        android:paddingTop="15dp" android:fontFamily="sans-serif-medium"
+        android:drawableEnd="@drawable/ic_notes" android:drawablePadding="6dp"
+        android:drawableTint="?android:attr/textColorSecondary" android:gravity="center_vertical"
+        android:textColor="?android:attr/colorAccent"/>
+    <TextView android:id="@+id/quote" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="?attr/readingInk" android:textSize="19sp" android:fontFamily="serif"
+        android:layout_marginTop="7dp" android:lineSpacingMultiplier="1.1"/>
+    <TextView android:id="@+id/comment" style="@style/Caption" android:layout_width="match_parent"
+        android:textSize="16sp" android:layout_marginTop="7dp" android:lineSpacingMultiplier="1.1"/>
+    <Space android:layout_width="1dp" android:layout_height="19dp"/>
+</LinearLayout>

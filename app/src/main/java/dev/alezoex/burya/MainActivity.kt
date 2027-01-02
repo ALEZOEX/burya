@@ -41,10 +41,7 @@ class MainActivity : Activity() {
         val dark = progress.dark
         setTheme(if (dark) R.style.Theme_Burya else R.style.Theme_Burya_Light)
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !dark
-        controller.isAppearanceLightNavigationBars = !dark
+        readerWindow(dark)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::back
@@ -62,7 +59,7 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        reader?.save()
+        reader?.beforeRecreate()
         contents.save(outState)
         super.onSaveInstanceState(outState)
     }
@@ -70,6 +67,11 @@ class MainActivity : Activity() {
     override fun onPause() {
         reader?.save()
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        reader?.refreshCorrections()
     }
 
     override fun onStop() {
@@ -113,22 +115,30 @@ class MainActivity : Activity() {
         button.setImageResource(if (dark) R.drawable.ic_sun else R.drawable.ic_moon)
         button.contentDescription = getString(if (dark) R.string.day else R.string.night)
         button.setOnClickListener {
-            reader?.save()
+            reader?.beforeRecreate()
             progress.dark = !dark
             recreate()
         }
     }
 
-    private fun display(root: View) {
-        setContentView(root)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, window ->
-            val bars = window.getInsets(WindowInsetsCompat.Type.systemBars() or
-                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            window
-        }
-        ViewCompat.requestApplyInsets(root)
-    }
+}
 
-    internal fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
+internal fun Activity.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
+
+internal fun Activity.readerWindow(dark: Boolean) {
+    WindowCompat.setDecorFitsSystemWindows(window, false)
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    controller.isAppearanceLightStatusBars = !dark
+    controller.isAppearanceLightNavigationBars = !dark
+}
+
+internal fun Activity.display(root: View) {
+    setContentView(root)
+    ViewCompat.setOnApplyWindowInsetsListener(root) { view, window ->
+        val bars = window.getInsets(WindowInsetsCompat.Type.systemBars() or
+            WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+        view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        window
+    }
+    ViewCompat.requestApplyInsets(root)
 }

@@ -1,0 +1,37 @@
+<resources>
+    <item type="id" name="suggest_correction"/>
+    <string name="suggest_correction">Предложить правку</string>
+    <string name="correction_one">Правка</string>
+    <string name="my_corrections">Мои правки</string>
+    <string name="correction_back">Вернуться к книге</string>
+    <string name="my_corrections_count">Мои правки · %1$d</string>
+    <string name="correction_added">Цитата сохранена</string>
+    <string name="correction_duplicate">Уже в правках</string>
+    <string name="correction_note">Уточнить</string>
+    <string name="correction_undo">Отменить добавление</string>
+    <string name="correction_too_long">Выделите фразу покороче, до %1$d знаков.</string>
+    <string name="correction_place">Глава %1$d · абзац %2$d</string>
+    <string name="correction_empty">Отметьте фразу в книге</string>
+    <string name="correction_help">Удержите слово, выделите фразу и нажмите «Предложить правку». Цитата и номер главы сохранятся здесь даже без интернета.</string>
+    <string name="correction_local">Сохранено на телефоне. Нажмите на цитату, чтобы добавить свой вариант.</string>
+    <string name="correction_hint">Ваш вариант или комментарий</string>
+    <string name="correction_save">Сохранить</string>
+    <string name="correction_cancel">Отмена</string>
+    <string name="correction_delete">Удалить</string>
+    <string name="correction_clear">Очистить список</string>
+    <string name="correction_clear_confirm">Удалить все сохранённые правки с телефона?</string>
+    <string name="correction_copy">Скопировать правки</string>
+    <string name="correction_copied">Правки скопированы</string>
+    <string name="correction_share">Поделиться правками</string>
+    <string name="correction_github">Отправить в GitHub</string>
+    <string name="correction_open">Открыть черновик</string>
+    <string name="correction_paste">Скопировать и открыть</string>
+    <string name="correction_confirm">Черновик для GitHub</string>
+    <string name="correction_preview">%1$s\n\n%2$s</string>
+    <string name="correction_privacy">Цитаты и комментарии откроются в форме ALEZOEX/burya. После публикации их увидят все. Копия останется на телефоне.</string>
+    <string name="correction_long">Список слишком длинный для ссылки. Скопируйте его и вставьте в описание на GitHub. После публикации текст будет виден всем.</string>
+    <string name="correction_no_target">Нет подходящего приложения. Скопируйте правки через меню.</string>
+    <string name="correction_part">Часть %1$d из %2$d</string>
+    <string name="correction_batch">Выберите часть списка</string>
+    <string name="correction_delete_one">Удалить эту правку?</string>
+</resources>

@@ -83,6 +83,10 @@ internal class Contents(
 
     private fun menu() {
         PopupMenu(activity, ui.menu).apply {
+            menu.add(R.string.my_corrections).setOnMenuItemClickListener {
+                CorrectionsActivity.open(activity)
+                true
+            }
             if (LibrarySession.hasSource) {
                 menu.add(R.string.check_book).setOnMenuItemClickListener {
                     LibrarySession.refresh(manual = true)

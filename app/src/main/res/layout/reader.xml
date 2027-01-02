@@ -11,6 +11,13 @@
             android:textSize="16sp" android:textColor="?android:attr/textColorPrimary"
             android:fontFamily="sans-serif-medium"/>
         <TextView android:id="@+id/percent" style="@style/Caption" android:layout_marginHorizontal="8dp"/>
+        <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
+            <ImageButton style="@style/Icon" android:id="@+id/corrections" android:src="@drawable/ic_notes"
+                android:contentDescription="@string/my_corrections"/>
+            <View android:id="@+id/hasCorrections" android:layout_width="11dp" android:layout_height="11dp"
+                android:layout_gravity="top|end" android:layout_marginTop="6dp" android:layout_marginEnd="5dp"
+                android:background="@drawable/notice_dot" android:visibility="gone"/>
+        </FrameLayout>
         <ImageButton style="@style/Icon" android:id="@+id/themeToggle" android:src="@drawable/ic_moon"
             android:contentDescription="@string/night" android:layout_marginEnd="8dp"/>
         <Button android:id="@+id/type" style="@style/Control" android:fontFamily="serif"
@@ -18,39 +25,53 @@
             android:contentDescription="@string/reader_settings"/>
     </LinearLayout>
     <ProgressBar android:id="@+id/textProgress" style="@style/Meter"/>
-    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="1" android:saveEnabled="false"
-        android:scrollbars="none" android:overScrollMode="ifContentScrolls">
-        <LinearLayout android:id="@+id/article" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical"
-            android:paddingHorizontal="22dp" android:paddingTop="26dp" android:paddingBottom="22dp"
-            android:layout_gravity="center_horizontal">
-            <TextView style="@style/Heading" android:id="@+id/heading"/>
-            <TextView android:id="@+id/body" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="22dp"
-                android:textSize="20sp" android:textColor="?attr/readingInk" android:fontFamily="serif"
-                android:textIsSelectable="true" android:saveEnabled="false"
-                android:breakStrategy="high_quality" android:hyphenationFrequency="normal"
-                android:includeFontPadding="false"/>
-            <View style="@style/Line" android:layout_marginTop="26dp"/>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical"
-                android:layout_marginVertical="8dp">
-                <CheckBox android:id="@+id/finished" android:layout_width="0dp" android:layout_weight="1"
-                    android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false"
-                    android:text="@string/marked" android:textSize="16sp" android:paddingStart="8dp"
-                    android:paddingEnd="0dp" android:textColor="?android:attr/textColorPrimary"/>
-                <ImageButton style="@style/Icon" android:id="@+id/top" android:src="@drawable/ic_up"
-                    android:layout_marginStart="8dp" android:contentDescription="@string/top"/>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <dev.alezoex.burya.ReadingScroll android:id="@+id/scroll" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:saveEnabled="false"
+            android:scrollbars="none" android:overScrollMode="ifContentScrolls">
+            <LinearLayout android:id="@+id/article" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical"
+                android:paddingHorizontal="22dp" android:paddingTop="26dp" android:paddingBottom="22dp"
+                android:layout_gravity="center_horizontal">
+                <TextView style="@style/Heading" android:id="@+id/heading"/>
+                <TextView android:id="@+id/body" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="22dp"
+                    android:textSize="20sp" android:textColor="?attr/readingInk" android:fontFamily="serif"
+                    android:textIsSelectable="true" android:saveEnabled="false"
+                    android:breakStrategy="high_quality" android:hyphenationFrequency="normal"
+                    android:includeFontPadding="false"/>
+                <View style="@style/Line" android:layout_marginTop="26dp"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:layout_marginVertical="8dp">
+                    <CheckBox android:id="@+id/finished" android:layout_width="0dp" android:layout_weight="1"
+                        android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false"
+                        android:text="@string/marked" android:textSize="16sp" android:paddingStart="8dp"
+                        android:paddingEnd="0dp" android:textColor="?android:attr/textColorPrimary"/>
+                    <ImageButton style="@style/Icon" android:id="@+id/top" android:src="@drawable/ic_up"
+                        android:layout_marginStart="8dp" android:contentDescription="@string/top"/>
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <ImageButton style="@style/Icon" android:id="@+id/previous" android:src="@drawable/ic_back"
+                        android:layout_marginEnd="10dp" android:contentDescription="@string/previous"/>
+                    <Button android:id="@+id/next" style="@style/Action" android:layout_width="0dp"
+                        android:layout_weight="1" android:drawableEnd="@drawable/ic_arrow"
+                        android:text="@string/next"/>
+                </LinearLayout>
             </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <ImageButton style="@style/Icon" android:id="@+id/previous" android:src="@drawable/ic_back"
-                    android:layout_marginEnd="10dp" android:contentDescription="@string/previous"/>
-                <Button android:id="@+id/next" style="@style/Action" android:layout_width="0dp"
-                    android:layout_weight="1" android:drawableEnd="@drawable/ic_arrow"
-                    android:text="@string/next"/>
-            </LinearLayout>
+        </dev.alezoex.burya.ReadingScroll>
+        <LinearLayout android:id="@+id/savedNotice" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_margin="12dp" android:layout_gravity="bottom|center_horizontal"
+            android:background="@drawable/notice_panel" android:elevation="6dp" android:gravity="center_vertical"
+            android:paddingStart="14dp" android:paddingEnd="3dp" android:visibility="gone" android:orientation="horizontal">
+            <TextView android:id="@+id/noticeText" style="@style/Caption" android:layout_width="0dp"
+                android:layout_weight="1" android:textColor="?android:attr/textColorPrimary"
+                android:accessibilityLiveRegion="polite" android:paddingVertical="8dp"/>
+            <Button style="@style/Control" android:id="@+id/explain" android:text="@string/correction_note"
+                android:textColor="?android:attr/colorAccent" android:textSize="15sp"/>
+            <ImageButton style="@style/Icon" android:id="@+id/undo" android:src="@drawable/ic_undo"
+                android:contentDescription="@string/correction_undo"/>
         </LinearLayout>
-    </ScrollView>
+    </FrameLayout>
 </LinearLayout>
