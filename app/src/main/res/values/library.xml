@@ -44,7 +44,7 @@
     <string name="library_unloaded">Текст и аудио  ·  %1$s</string>
     <string name="text_available">Текст %1$s</string>
     <string name="audio_available">Аудио %1$s</string>
-    <string name="file_saved_state">скачан</string>
+    <string name="file_saved_state">на устройстве</string>
     <string name="file_cached_state">в кэше</string>
     <string name="file_remote_state">в сети</string>
     <string name="library_all">Вся книга на устройстве</string>
@@ -52,6 +52,6 @@
     <string name="library_saving">Сохраняем файлы…</string>
     <string name="library_stop_player">Закрыть плеер и сохранить позицию</string>
     <string name="check_new">Проверить новые главы</string>
-    <string name="catalog_current">Оглавление обновлено.</string>
+    <string name="catalog_current">Оглавление проверено.</string>
     <string name="catalog_extended">В оглавление добавлены новые главы.</string>
 </resources>
