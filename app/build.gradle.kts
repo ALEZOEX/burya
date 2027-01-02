@@ -7,7 +7,8 @@ plugins {
 }
 
 // The optional public URL is visible in the APK. Private sources are entered on the device.
-val catalogBase = providers.gradleProperty("buryaCatalogBase").orNull.orEmpty()
+val projectCatalog = "https://github.com/ALEZOEX/burya/releases/download/book-001/"
+val catalogBase = providers.gradleProperty("buryaCatalogBase").getOrElse(projectCatalog)
 if (catalogBase.isNotEmpty()) {
     val url = runCatching { URI(catalogBase) }.getOrNull()
     require(url != null && url.scheme == "https" && url.host != null && url.userInfo == null &&
@@ -57,6 +58,7 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("String", "PROJECT_CATALOG", JsonOutput.toJson(projectCatalog))
         buildConfigField("String", "CATALOG_BASE", JsonOutput.toJson(catalogBase))
         applicationId = "dev.alezoex.burya"
         minSdk = 26
