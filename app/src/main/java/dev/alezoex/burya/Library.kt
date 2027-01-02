@@ -43,7 +43,7 @@ internal object Library {
 
     fun attach(context: Context, changed: () -> Unit) {
         observer = changed
-        if (!initialized) {
+        if (!initialized || (!busy && configured && catalog == null)) {
             initialized = true
             load(context)
         } else {
