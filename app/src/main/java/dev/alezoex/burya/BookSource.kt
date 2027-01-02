@@ -4,6 +4,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
+import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
 internal fun catalogBase(input: String): URI {
@@ -17,6 +18,7 @@ internal fun catalogBase(input: String): URI {
 }
 
 private val projectRoot = URI(BuildConfig.PROJECT_CATALOG)
+private val projectIndex = projectRoot.resolve(INDEX_NAME)
 private val releaseAsset = Regex("/github-production-release-asset/1520856670/[a-f0-9-]+")
 
 /** All revisions of one chapter stay in the same release. */
@@ -35,12 +37,17 @@ internal fun bookRedirect(origin: URI, destination: URI): Boolean {
         releaseAsset.matches(destination.rawPath)
 }
 
+// A cached GitHub redirect can still point at an earlier release asset after reader.json changes.
+// Only vary the initial index request. Keep chapter URLs and signed redirects byte-for-byte intact.
+internal fun bookRequestUrl(asset: URI): URI =
+    if (asset == projectIndex) URI.create("$asset?check=${UUID.randomUUID()}") else asset
+
 internal class BookSource(private val base: URI) {
     fun open(name: String): InputStream =
         request(bookUrl(base, name), allowRedirect = base == projectRoot)
 
     private fun request(uri: URI, allowRedirect: Boolean): InputStream {
-        val connection = uri.toURL().openConnection() as HttpsURLConnection
+        val connection = bookRequestUrl(uri).toURL().openConnection() as HttpsURLConnection
         try {
             connection.connectTimeout = 8000
             connection.readTimeout = 15000

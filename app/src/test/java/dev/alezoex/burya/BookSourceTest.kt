@@ -10,6 +10,25 @@ class BookSourceTest {
     private val cdn = "https://release-assets.githubusercontent.com"
     private val path = "/github-production-release-asset/1520856670/ce4dda31-3482-48a1-b6a3-821f9e5b143b"
 
+    @Test fun consecutiveChecksDoNotReuseTheRedirectToAnOldIndex() {
+        val index = bookUrl(root, INDEX_NAME)
+        val first = bookRequestUrl(index)
+        val second = bookRequestUrl(index)
+        assertNotEquals(first, second)
+        for (request in listOf(first, second)) {
+            assertEquals(index.toString(), request.toString().substringBefore('?'))
+            assertTrue(request.rawQuery.startsWith("check="))
+        }
+    }
+
+    @Test fun onlyTheOfficialIndexGetsAFreshQuery() {
+        for (url in listOf(bookUrl(root, "005-r12.txt"), bookUrl(root, "451.txt"),
+                URI("https://example.org/reader.json"), URI("$cdn$path?example=1"))) {
+            assertEquals(url, bookRequestUrl(url))
+        }
+        assertFalse(bookRedirect(root.resolve("reader.json?check=other"), URI("$cdn$path")))
+    }
+
     @Test fun onlyOfficialChapterAssetsAreGroupedByRelease() {
         assertEquals(root.resolve("reader.json"), bookUrl(root, "reader.json"))
         val custom = URI("https://example.org/chapters/")
