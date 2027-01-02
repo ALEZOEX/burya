@@ -126,3 +126,22 @@ internal fun makeRoom(files: List<BookFile>, type: EditionFile, incoming: Long,
     }
     throw CacheFull()
 }
+
+/** Recover an interrupted, same-filesystem directory swap. Only these private names are owned here. */
+internal fun recoverBook(root: File): File {
+    val current = root.resolve("book-1")
+    val previous = root.resolve("book-previous")
+    if (previous.isDirectory) {
+        if (current.exists()) previous.deleteRecursively() else check(previous.renameTo(current))
+    }
+    root.resolve("book-incoming").deleteRecursively()
+    return current
+}
+
+internal fun Book.includesExisting(old: Book): Boolean {
+    val offered = files.associateBy { it.name }
+    return chapters.size >= old.chapters.size && old.files.all {
+        val candidate = offered[it.name]
+        candidate?.sha == it.sha && candidate.size == it.size
+    }
+}

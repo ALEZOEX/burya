@@ -87,39 +87,6 @@ class MainActivity : Activity() {
         showBook()
     }
 
-    fun pickBook() {
-        if (Library.busy) return
-        if (Library.playing != null || reader != null) {
-            android.widget.Toast.makeText(this, R.string.import_active, Toast.LENGTH_LONG).show()
-            return
-        }
-        AlertDialog.Builder(this).setTitle(R.string.import_book)
-            .setMessage(R.string.import_hint)
-            .setNegativeButton(R.string.library_cancel, null)
-            .setPositiveButton(R.string.select_zip) { _, _ ->
-                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/zip")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                try {
-                    startActivityForResult(pick, 34)
-                } catch (_: android.content.ActivityNotFoundException) {
-                    Toast.makeText(this, R.string.import_picker, Toast.LENGTH_LONG).show()
-                }
-            }.show()
-    }
-
-    @Deprecated("The platform file picker returns a temporary content URI")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 34 || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        if (uri.scheme != "content" || reader != null || Library.busy || Library.playing != null) {
-            Toast.makeText(this, R.string.import_active, Toast.LENGTH_LONG).show()
-            return
-        }
-        Library.importZip(this, uri)
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == PlaybackService.OPEN_PLAYER) {

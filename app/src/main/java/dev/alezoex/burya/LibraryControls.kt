@@ -31,7 +31,7 @@ internal class LibraryControls(
     fun listen(chapter: Chapter) { chapter.audio?.let { use(chapter, it) } }
 
     private fun use(chapter: Chapter, file: BookFile) {
-        if (Library.removing || Library.replacing) return
+        if (Library.removing) return
         if (file.available) {
             requested = null
             file.touch()
@@ -62,7 +62,6 @@ internal class LibraryControls(
             }
         }
         view.storage.setOnClickListener { manage(book.chapters) }
-        view.importBook.setOnClickListener { screen.pickBook() }
     }
 
     fun bindRow(chapter: Chapter, row: ChapterBinding) {
@@ -92,7 +91,6 @@ internal class LibraryControls(
         view.libraryStatus.text = when {
             Library.error != 0 -> text(Library.error)
             Library.notice != 0 -> text(Library.notice)
-            Library.replacing && status == null -> text(R.string.import_wait)
             status != null -> text(R.string.download_progress, status.chapter, size(status.done), size(status.size))
             Library.busy && Library.transfer == null && !empty -> text(R.string.library_saving)
             Library.busy -> text(if (empty) R.string.library_retrieving else R.string.library_wait)
@@ -108,7 +106,6 @@ internal class LibraryControls(
         })
         view.obtain.isEnabled = !empty || !Library.busy
         view.storage.isEnabled = !Library.busy
-        view.importBook.isEnabled = !Library.busy
     }
 
     fun displayRow(c: Chapter, row: ChapterBinding, active: Boolean, position: Long) {

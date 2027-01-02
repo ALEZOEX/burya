@@ -65,8 +65,6 @@ internal object Library {
     private val main = Handler(Looper.getMainLooper())
     var book = Book()
         private set
-    var replacing = false
-        private set
     var notice = 0
         private set
     var busy = false
@@ -120,18 +118,13 @@ internal object Library {
             } catch (_: IllegalArgumentException) {
                 R.string.library_invalid
             } catch (_: IOException) {
-                if (replacing) R.string.import_error else R.string.library_offline
+                R.string.library_offline
             } catch (_: Exception) {
                 R.string.library_failure
             }
             main.post {
-                error = when {
-                    cancelled -> 0
-                    replacing && result != 0 -> R.string.import_error
-                    else -> result
-                }
+                error = if (cancelled) 0 else result
                 busy = false
-                replacing = false
                 removing = false
                 transfer = null
                 observer?.invoke()
@@ -170,33 +163,6 @@ internal object Library {
             }
             if (source.embedded) fetch(source, loaded.chapters, null, save = true)
             main.post { book = loaded }
-        }
-    }
-
-    fun importZip(context: Context, uri: android.net.Uri) {
-        if (busy || playing != null || reading != null) return
-        replacing = true
-        val app = context.applicationContext
-        start {
-            var last = -500L
-            val stream = requireNotNull(app.contentResolver.openInputStream(uri))
-            val loaded = stream.use {
-                importBook(app.noBackupFilesDir, book, it, ::parseCatalog) { state ->
-                    if (cancelled) throw InterruptedIOException()
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - last >= 200) {
-                        last = now
-                        main.post {
-                            transfer = state
-                            observer?.invoke()
-                        }
-                    }
-                }
-            }
-            main.post {
-                book = loaded
-                notice = R.string.import_ready
-            }
         }
     }
 
