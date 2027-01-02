@@ -17,6 +17,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.datasource.DataSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -80,6 +82,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         progress = Progress(this)
         val buffer = DefaultLoadControl.Builder()
+            .setBufferDurationsMsForStreaming(4000, 15000, 350, 1000)
             .setBufferDurationsMsForLocalPlayback(2000, 6000, 200, 500)
             .setTargetBufferBytes(512 * 1024)
             .setBackBuffer(0, false)
@@ -150,7 +153,7 @@ class PlaybackService : MediaSessionService() {
 
     fun toggle(next: Chapter) {
         stopOther(next)
-        if (!next.hasAudio) return
+        val audio = next.audio ?: return
         if (playing) {
             player.pause()
             checkpoint()
@@ -162,11 +165,19 @@ class PlaybackService : MediaSessionService() {
                 .setAlbumTitle(getString(R.string.author))
                 .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
                 .build()
+            val local = audio.available
+            val uri = if (local) android.net.Uri.fromFile(audio.path)
+                else android.net.Uri.parse("burya://chapter/${audio.name}")
             val item = MediaItem.Builder().setMediaId(next.id)
-                .setUri(android.net.Uri.fromFile(requireNotNull(next.audio).path)).setMediaMetadata(metadata).build()
+                .setUri(uri).setMediaMetadata(metadata).build()
             val start = playbackStart(progress.position(next), next.durationMs)
             chapter = next
-            player.setMediaItem(item, start)
+            if (local) player.setMediaItem(item, start)
+            else {
+                val source = Library.source
+                val factory = DataSource.Factory { ChapterStream(audio, source) }
+                player.setMediaSource(ProgressiveMediaSource.Factory(factory).createMediaSource(item), start)
+            }
             player.prepare()
         } else if (player.playbackState == Player.STATE_ENDED) {
             player.seekTo(0)

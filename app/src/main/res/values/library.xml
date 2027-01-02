@@ -1,22 +1,19 @@
 <resources>
     <string name="library_wait">Проверяем главы…</string>
     <string name="library_check">Проверить главы</string>
-    <string name="library_empty">Книга пока не загружена</string>
-    <string name="library_intro">Когда главы появятся, здесь можно будет скачать текст и записи по отдельности или всю книгу сразу.</string>
+    <string name="library_empty">Оглавление</string>
+    <string name="library_intro">Откройте каталог по ссылке, чтобы читать и слушать главы.</string>
     <string name="library_private">Каталог глав пока не опубликован или доступ к нему закрыт.</string>
     <string name="library_offline">Не удалось получить файл. Проверьте сеть и повторите попытку.</string>
     <string name="library_invalid">Данные не прошли проверку. Попробуйте снова после исправления выпуска.</string>
     <string name="library_failure">Не удалось сохранить файлы. Проверьте свободное место.</string>
     <string name="cache_full">В кэше нет места. Выберите «Скачать» или освободите занятые главы.</string>
-    <string name="audio_only">Загружена только запись. Чтобы читать, откройте оглавление и выберите «Читать».</string>
+    <string name="audio_only">Чтобы читать, откройте оглавление и выберите «Читать».</string>
     <string name="bulk_download">Скачать всё</string>
     <string name="files">Файлы</string>
     <string name="text_only">Текст</string>
     <string name="audio_choice">Аудио</string>
     <string name="both">Текст и аудио</string>
-    <string name="saved_file">Скачано</string>
-    <string name="temporary_file">В кэше</string>
-    <string name="remote_file">В сети</string>
     <string name="library_total">На устройстве · %1$d из %2$d файлов</string>
     <string name="choose_file">%1$s · %2$s</string>
     <string name="download_title">Скачать на устройство</string>
@@ -34,7 +31,11 @@
     <string name="files_empty">В этой категории нет файлов.</string>
     <string name="empty_info">Главы загружаются отдельно. Для чтения и прослушивания сохранённых глав интернет не требуется.</string>
     <string name="file_more">Управление файлами главы %1$d</string>
-    <string name="file_action">%1$s ↓</string>
+    <string name="source_example">https://…/</string>
+    <string name="source">Источник глав</string>
+    <string name="source_open">Открыть каталог</string>
+    <string name="source_hint">Вставьте HTTPS-ссылку на папку с главами или на book.json. Выбирайте только знакомый источник. После проверки приложение запомнит адрес.</string>
+    <string name="source_invalid">Укажите HTTPS-ссылку без логина, параметров и фрагмента.</string>
     <string name="chapter_files_summary">%1$s   ·   %2$s</string>
     <string name="library_retrieving">Получаем каталог…</string>
     <string name="cache_help">Как работает кэш</string>
@@ -51,6 +52,6 @@
     <string name="library_saving">Сохраняем файлы…</string>
     <string name="library_stop_player">Закрыть плеер и сохранить позицию</string>
     <string name="check_new">Проверить новые главы</string>
-    <string name="catalog_current">Новых глав пока нет.</string>
+    <string name="catalog_current">Оглавление обновлено.</string>
     <string name="catalog_extended">В оглавление добавлены новые главы.</string>
 </resources>

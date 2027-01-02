@@ -1,7 +1,21 @@
 import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+import java.net.URI
 
 plugins {
     id("com.android.application")
+}
+
+// The optional public URL is visible in the APK. Private sources are entered on the device.
+val catalogBase = providers.gradleProperty("buryaCatalogBase").orNull.orEmpty()
+if (catalogBase.isNotEmpty()) {
+    val url = runCatching { URI(catalogBase) }.getOrNull()
+    require(url != null && url.scheme == "https" && url.host != null && url.userInfo == null &&
+        url.query == null && url.fragment == null && url.rawPath.endsWith("/") &&
+        url.normalize() == url && catalogBase.length <= 2048 &&
+        (url.port == -1 || url.port in 1..65535)) {
+        "buryaCatalogBase должен быть публичным адресом https://…/ без логина, запроса и фрагмента."
+    }
 }
 
 val customBook = providers.gradleProperty("bookDir")
@@ -37,9 +51,13 @@ if (embedDebugBook) {
 android {
     namespace = "dev.alezoex.burya"
     compileSdk = 36
-    buildFeatures { viewBinding = true }
+    buildFeatures {
+        viewBinding = true
+        buildConfig = true
+    }
 
     defaultConfig {
+        buildConfigField("String", "CATALOG_BASE", JsonOutput.toJson(catalogBase))
         applicationId = "dev.alezoex.burya"
         minSdk = 26
         targetSdk = 36

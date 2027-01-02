@@ -15,7 +15,7 @@ data class Chapter(
     val textKey get() = text.sha.take(16)
     val hasAudio get() = audio?.available == true
     val hasText get() = text.available
-    val accessible get() = hasAudio || hasText
+    val accessible get() = audio != null || hasText
     val files get() = listOfNotNull(text, audio)
 }
 
@@ -60,7 +60,7 @@ class Progress(context: Context) {
         prefs.getLong("audio.${c.number}.${c.audioKey}", 0).coerceIn(0, c.durationMs)
 
     fun saveAudio(c: Chapter, position: Long) {
-        if (c.hasAudio) prefs.edit().putInt("listen", c.number)
+        if (c.audio != null) prefs.edit().putInt("listen", c.number)
             .putLong("audio.${c.number}.${c.audioKey}", position.coerceIn(0, c.durationMs)).apply()
     }
 }

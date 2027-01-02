@@ -4,6 +4,8 @@ import android.app.AlertDialog
 import android.content.Context
 import android.view.View
 import android.widget.Toast
+import android.widget.EditText
+import android.text.InputType
 import androidx.core.content.edit
 import dev.alezoex.burya.databinding.BookBinding
 import dev.alezoex.burya.databinding.ChapterBinding
@@ -16,7 +18,7 @@ internal class LibraryControls(
 ) {
     private val prefs = screen.getSharedPreferences("downloads", Context.MODE_PRIVATE)
     private val book get() = Library.book
-    private var requested: Pair<Chapter, BookFile>? = null
+    private var requested: Chapter? = null
     private fun text(id: Int, vararg args: Any) = screen.getString(id, *args)
     private fun size(bytes: Long) = if (bytes < MIB) text(R.string.library_kb, (bytes + 1023) / 1024)
         else text(R.string.library_bytes, bytes / MIB.toDouble())
@@ -27,41 +29,53 @@ internal class LibraryControls(
         else -> R.string.file_remote_state
     })
 
-    fun read(chapter: Chapter) = use(chapter, chapter.text)
-    fun listen(chapter: Chapter) { chapter.audio?.let { use(chapter, it) } }
+    private val automatic get() = prefs.getBoolean("auto", true)
 
-    private fun use(chapter: Chapter, file: BookFile) {
+    fun read(chapter: Chapter) {
         if (Library.removing) return
-        if (file.available) {
+        if (chapter.hasText) {
             requested = null
-            file.touch()
-            if (file.type == EditionFile.TEXT) open(chapter) else play(chapter)
+            chapter.text.touch()
+            open(chapter)
         } else if (Library.busy) {
             Toast.makeText(screen, R.string.file_wait, Toast.LENGTH_SHORT).show()
-        } else if (prefs.getBoolean("auto", true)) {
-            requested = chapter to file
-            Library.obtain(screen, listOf(chapter), file.type, save = false)
         } else {
-            download(listOf(chapter))
+            requested = chapter
+            if (automatic) Library.obtain(listOf(chapter), EditionFile.TEXT, save = false)
+            else Library.preview(chapter)
         }
+    }
+
+    fun listen(chapter: Chapter) {
+        if (Library.removing || chapter.audio == null) return
+        requested = null
+        chapter.audio.touch()
+        play(chapter)
+    }
+
+    fun prepareAudio(chapter: Chapter) {
+        if (automatic && chapter != Library.playing) Library.buffer(chapter)
     }
 
     fun complete() {
         if (Library.busy) return
-        val (chapter, file) = requested ?: return
+        val chapter = requested ?: return
         requested = null
-        if (file.available) use(chapter, file)
+        if (chapter.hasText || Library.preview?.first == chapter) open(chapter)
     }
 
     fun bind(view: BookBinding) {
         view.obtain.setOnClickListener {
             when {
                 Library.busy -> Library.cancel()
+                book.chapters.isEmpty() && !Library.configured -> selectSource()
                 book.chapters.isEmpty() -> Library.load(screen)
                 else -> download(book.chapters)
             }
         }
-        view.storage.setOnClickListener { manage(book.chapters) }
+        view.storage.setOnClickListener {
+            if (book.chapters.isEmpty()) selectSource() else manage(book.chapters)
+        }
     }
 
     fun bindRow(chapter: Chapter, row: ChapterBinding) {
@@ -82,9 +96,10 @@ internal class LibraryControls(
         val files = book.files
         val complete = files.all { it.saved }
         view.section.visibility = if (empty) View.GONE else View.VISIBLE
-        view.actions.visibility = if (files.any { it.available }) View.VISIBLE else View.GONE
+        view.actions.visibility = if (!empty) View.VISIBLE else View.GONE
         view.emptyTitle.visibility = if (empty) View.VISIBLE else View.GONE
-        view.storage.visibility = if (empty) View.GONE else View.VISIBLE
+        view.storage.visibility = if (empty && !Library.configured) View.GONE else View.VISIBLE
+        view.storage.setText(if (empty) R.string.source else R.string.files)
         view.loading.visibility = if (Library.busy) View.VISIBLE else View.GONE
         view.loading.isIndeterminate = status == null
         if (status != null) view.loading.progress = (status.done * 1000 / status.size).toInt()
@@ -100,6 +115,7 @@ internal class LibraryControls(
         }
         view.obtain.visibility = if (!empty && complete && !Library.busy) View.GONE else View.VISIBLE
         view.obtain.setText(when {
+            empty && !Library.busy && !Library.configured -> R.string.source_open
             empty -> R.string.library_check
             Library.busy -> R.string.stop_transfer
             else -> R.string.bulk_download
@@ -125,10 +141,9 @@ internal class LibraryControls(
             else -> text(R.string.chapter_files_summary, text(R.string.text_available, state(c.text)),
                 text(R.string.audio_available, state(audio))) + "  ·  " + time
         }
-        row.rowRead.text = if (c.hasText) text(R.string.read) else text(R.string.file_action, text(R.string.read))
+
         row.rowPlay.text = when {
             active -> text(R.string.pause)
-            !c.hasAudio -> text(R.string.file_action, text(R.string.play))
             else -> text(R.string.play)
         }
         row.rowPlay.setCompoundDrawablesRelativeWithIntrinsicBounds(
@@ -164,7 +179,30 @@ internal class LibraryControls(
     private fun download(chapters: List<Chapter>) {
         val pending = chapters.flatMap { it.files }.filterNot { it.saved }
         val title = if (chapters.size == 1) chapters.single().title else text(R.string.download_title)
-        choose(title, pending) { type -> Library.obtain(screen, chapters, type, save = true) }
+        choose(title, pending) { type -> Library.obtain(chapters, type, save = true) }
+    }
+
+    private fun selectSource() {
+        val input = EditText(screen).apply {
+            setHint(R.string.source_example)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            isSingleLine = true
+        }
+        val dialog = AlertDialog.Builder(screen).setTitle(R.string.source)
+            .setMessage(R.string.source_hint).setView(input)
+            .setNegativeButton(R.string.library_cancel, null)
+            .setPositiveButton(R.string.source_open, null).show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val base = try {
+                catalogBase(input.text.toString())
+            } catch (_: IllegalArgumentException) {
+                input.error = text(R.string.source_invalid)
+                return@setOnClickListener
+            }
+            Library.refresh(screen, base)
+            dialog.dismiss()
+        }
     }
 
     private fun manage(chapters: List<Chapter>) {
@@ -176,7 +214,8 @@ internal class LibraryControls(
         val scope = if (chapters.size == 1) chapters.single().title else text(R.string.files)
         val menu = mutableListOf<Pair<String, () -> Unit>>()
         if (chapters.size == book.chapters.size) {
-            menu += text(R.string.check_new) to { Library.refresh(screen) }
+            if (Library.configured) menu += text(R.string.check_new) to { Library.refresh(screen) }
+            menu += text(R.string.source) to ::selectSource
         }
         val current = Library.playing
         if (current != null && current in chapters) {

@@ -8,7 +8,7 @@ import java.security.MessageDigest
 
 internal const val MIB = 1024L * 1024
 internal const val INDEX_LIMIT = 512 * 1024
-private val assetName = Regex("""[0-9]{3}\.(txt|wav)""")
+internal val assetName = Regex("""[0-9]{3}\.(txt|wav|mp3)""")
 
 enum class EditionFile(val limit: Long, val capacity: Long) {
     TEXT(4 * MIB, 8 * MIB),
@@ -26,11 +26,24 @@ class BookFile(
     init {
         require(assetName.matches(name) && size in 1..type.limit && sha.matches(Regex("[a-f0-9]{64}")))
     }
+    internal val partial = path.resolveSibling("$name.part")
+    @Volatile internal var live: LiveDownload? = null
     private val pin = path.resolveSibling("$name.saved")
     @Volatile var available = path.isFile && path.length() == size
         private set
     @Volatile var saved = available && pin.isFile
         private set
+
+    private fun matches(digest: ByteArray) =
+        digest.contentEquals(sha.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+
+    internal fun transientText(input: InputStream): String {
+        require(type == EditionFile.TEXT)
+        val bytes = with(UpdateSource) { input.readNBytesLimited(size.toInt()) }
+        require(bytes.size.toLong() == size && matches(MessageDigest.getInstance("SHA-256").digest(bytes)))
+        return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes))
+            .toString().trim().also { require(it.isNotEmpty()) }
+    }
 
     fun touch() {
         if (available && !saved) path.setLastModified(System.currentTimeMillis())
@@ -56,7 +69,6 @@ class BookFile(
             if (permanent) persist()
             return
         }
-        val partial = path.resolveSibling("$name.part")
         try {
             val hash = MessageDigest.getInstance("SHA-256")
             var total = 0L
@@ -74,9 +86,9 @@ class BookFile(
                 require(total == size)
                 output.fd.sync()
             }
-            val expected = sha.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-            require(hash.digest().contentEquals(expected))
-            if (type == EditionFile.AUDIO) checkChapterAudio(partial, duration)
+            require(matches(hash.digest()))
+            if (name.endsWith(".mp3")) checkMp3(partial, duration)
+            else if (type == EditionFile.AUDIO) checkChapterAudio(partial, duration)
             else require(StandardCharsets.UTF_8.newDecoder().decode(
                 java.nio.ByteBuffer.wrap(partial.readBytes())).isNotBlank())
             beforeCommit()
@@ -136,12 +148,4 @@ internal fun recoverBook(root: File): File {
     }
     root.resolve("book-incoming").deleteRecursively()
     return current
-}
-
-internal fun Book.includesExisting(old: Book): Boolean {
-    val offered = files.associateBy { it.name }
-    return chapters.size >= old.chapters.size && old.files.all {
-        val candidate = offered[it.name]
-        candidate?.sha == it.sha && candidate.size == it.size
-    }
 }

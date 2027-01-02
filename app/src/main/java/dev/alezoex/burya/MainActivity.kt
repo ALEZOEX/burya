@@ -29,11 +29,16 @@ class MainActivity : Activity() {
     private val changed: () -> Unit = {
         if (displayed !== book) {
             val restore = book.chapters.getOrNull(resumeChapter - 1)
-            if (restore?.accessible == true) {
+            if (reader != null) {
+                displayed = book
+            } else if (restore?.accessible == true) {
                 displayed = book
                 resumeChapter = 0
                 open(restore)
-            } else showBook()
+            } else {
+                if (book.chapters.isNotEmpty()) resumeChapter = 0
+                showBook()
+            }
         }
         home?.let { library.display(it) }
         if (!Library.busy) {
@@ -149,6 +154,7 @@ class MainActivity : Activity() {
             connect()
             return
         }
+        library.prepareAudio(chapter)
         playback.toggle(chapter)
         if (pendingTimer > 0) {
             playback.setTimer(pendingTimer)
@@ -163,8 +169,10 @@ class MainActivity : Activity() {
         requested = null
         pendingTimer = 0
         Library.reading = null
-        displayed = book
-        if (book.chapters.isNotEmpty()) progress.openChapter = 0
+        Library.clearPreview()
+        if (foreground) Library.checkForChanges()
+        displayed = if (resumeChapter > 0) null else book
+        if (book.chapters.isNotEmpty() && resumeChapter == 0) progress.openChapter = 0
         val view = BookBinding.inflate(layoutInflater)
         home = view
         val fraction = if (book.chapters.isEmpty()) 0.59f else 0.445f
@@ -233,7 +241,9 @@ class MainActivity : Activity() {
     }
 
     private fun open(chapter: Chapter) {
-        if (!chapter.accessible || reader?.chapter == chapter) return
+        val preview = Library.preview?.takeIf { it.first == chapter }?.second
+        if ((!chapter.accessible && preview == null) || reader?.chapter == chapter) return
+        if (preview == null) Library.clearPreview()
         resumeChapter = 0
         pageIndex = (chapter.number - 1) / 20
         Library.reading = chapter
@@ -246,11 +256,11 @@ class MainActivity : Activity() {
         service?.stopOther(chapter)
         progress.openChapter = chapter.number
         val next = book.chapters.getOrNull(chapter.number)
-        val page = Reader(this, book, chapter, progress, next,
+        val page = Reader(this, book, chapter, progress, next, preview,
             onBack = ::showBook,
             onNext = { when {
                 next == null -> showBook()
-                chapter.hasText -> library.read(next)
+                chapter.hasText || preview != null -> library.read(next)
                 next.audio != null -> library.listen(next)
                 else -> library.read(next)
             } },
@@ -301,8 +311,8 @@ class MainActivity : Activity() {
             it.update(pos, current == it.chapter && playing, timer)
         }
         home?.takeIf { book.chapters.isNotEmpty() }?.let { view ->
-            val selected = current ?: book.chapter(progress.lastListened).takeIf { it.hasAudio }
-                ?: book.chapters.firstOrNull { it.hasAudio } ?: book.chapters.first()
+            val selected = current ?: book.chapter(progress.lastListened).takeIf { it.audio != null }
+                ?: book.chapters.firstOrNull { it.audio != null } ?: book.chapters.first()
             val pos = progress.position(selected)
             val label = when {
                 playing -> R.string.pause

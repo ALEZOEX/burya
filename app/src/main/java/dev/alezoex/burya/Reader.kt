@@ -19,6 +19,7 @@ class Reader(
     val chapter: Chapter,
     private val progress: Progress,
     next: Chapter?,
+    preview: String?,
     onBack: () -> Unit,
     onNext: () -> Unit,
     onToggle: () -> Unit,
@@ -26,6 +27,7 @@ class Reader(
     private val onSpeed: (Float) -> Unit,
     private val onTimer: (Int) -> Unit,
 ) {
+    private val hasText = chapter.hasText || preview != null
     private val view = ReaderBinding.inflate(activity.layoutInflater)
     private val audio = view.player
     val root get() = view.root
@@ -39,11 +41,11 @@ class Reader(
         view.type.setOnClickListener { chooseFont() }
         view.kicker.text = activity.getString(R.string.chapter_label, chapter.number, book.edition)
         view.heading.text = chapter.title
-        val content = if (!chapter.hasText) {
+        val content = if (!hasText) {
             view.type.visibility = View.INVISIBLE
             activity.getString(R.string.audio_only)
         } else try {
-            book.text(chapter)
+            preview ?: book.text(chapter)
         } catch (_: IOException) {
             activity.getString(R.string.missing_text)
         }
@@ -62,11 +64,11 @@ class Reader(
         view.scroll.setOnScrollChangeListener { _, _, _, _, _ ->
             readingProgress()
         }
-        if (!chapter.hasAudio) {
+        if (chapter.audio == null) {
             view.noAudio.visibility = View.VISIBLE
             audio.root.visibility = View.GONE
         }
-        if (chapter.hasAudio && activity.resources.configuration.screenHeightDp < 460) {
+        if (chapter.audio != null && activity.resources.configuration.screenHeightDp < 460) {
             // Share the toolbar with the seek bar to keep several lines of text visible.
             audio.root.removeView(audio.timeline)
             view.toolbar.removeView(view.readerTitle)
@@ -101,7 +103,7 @@ class Reader(
     private fun seek(position: Long) = onSeek(position.coerceIn(0, chapter.durationMs))
 
     fun update(position: Long, playing: Boolean, remaining: Long) {
-        if (!chapter.hasAudio) return
+        if (chapter.audio == null) return
         if (!dragging) {
             displayedPosition = position.coerceIn(0, chapter.durationMs)
             audio.seek.progress = displayedPosition.toInt()
@@ -145,7 +147,7 @@ class Reader(
     }
 
     fun save() {
-        if (!restoring && chapter.hasText) progress.saveReading(chapter, anchor())
+        if (!restoring && hasText) progress.saveReading(chapter, anchor())
     }
 
     private fun applyType(offset: Int) {
