@@ -52,8 +52,11 @@ class Line:
     speaker: str = cast.NARRATOR_ID
     hold: mix.Hold | None = None
     tempo: float = 1.0
+    recording_sha256: str | None = None
 
     def cached(self, voice, cache=CACHE):
+        if self.recording_sha256:
+            return cache / f"{self.recording_sha256}.wav"
         if isinstance(voice, dict):
             voice = voice[self.speaker]
         params = ["vox-1", voice, self.prompt, self.seed, self.temp, MAX_TOKENS]
@@ -98,6 +101,7 @@ def parse(text, entries):
         "spell",
         "hold",
         "tempo",
+        "recording_sha256",
     }
     ids, result = set(), []
     for i, row in enumerate(entries, 1):
@@ -125,6 +129,11 @@ def parse(text, entries):
         tempo = number(row, "tempo", 1.0, 0.8, 1.2)
         if "hold" in row and tempo != 1:
             raise ValueError(f"{tag} — изменение темпа смещает размеченную паузу hold")
+        recording = row.get("recording_sha256")
+        if "recording_sha256" in row and (
+            not isinstance(recording, str) or not re.fullmatch("[0-9a-f]{64}", recording)
+        ):
+            raise ValueError(f"{tag} — нужна контрольная сумма готового дубля")
         result.append(
             Line(
                 tag,
@@ -137,6 +146,7 @@ def parse(text, entries):
                 speaker,
                 mix.Hold.parse(row["hold"]) if "hold" in row else None,
                 tempo,
+                recording,
             )
         )
     if words(" ".join(r.text for r in result)) != words(text):
@@ -154,6 +164,8 @@ def check_take(path):
 
 
 def generate(line, path, reference, threads):
+    if line.recording_sha256:
+        raise ValueError(f"{line.id} — восстановите готовый дубль {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as temp:
         wav = Path(temp) / "take.wav"
@@ -256,6 +268,8 @@ def mixed_clips(lines, voice, cache, smooth):
     for line in lines:
         path = line.cached(voice, cache)
         digest = sha(path)
+        if line.recording_sha256 and digest != line.recording_sha256:
+            raise ValueError(f"{line.id} — подменён готовый дубль {path}")
         current = levelled(path, line, digest, smooth)
         if previous:
             if smooth:
@@ -385,6 +399,9 @@ def main():
     else:
         voice = voice_id(args.reference)
     missing = {line.cached(voice): line for line in lines if not line.cached(voice).is_file()}
+    for path, line in missing.items():
+        if line.recording_sha256:
+            cli.error(f"{line.id} — восстановите готовый дубль {path}")
     if args.mix_only and missing:
         cli.error("Нет записей для " + ", ".join(line.id for line in missing.values()))
     for i, (path, line) in enumerate(missing.items(), 1):

@@ -66,6 +66,9 @@ class VoxTests(unittest.TestCase):
             {"tempo": 1.21},
             {"tempo": True},
             {"tempo": float("nan")},
+            {"recording_sha256": None},
+            {"recording_sha256": "../test"},
+            {"recording_sha256": "g" * 64},
             {"unknown": 1},
             {"seed": True},
             {"style": "break)prompt"},
@@ -119,6 +122,28 @@ class VoxTests(unittest.TestCase):
                 vox.generate(self.lines[0], path, self.root / "ref.wav", 2)
         self.assertFalse(path.exists())
         self.assertIn("--offline", runner.call_args.args[0])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "requires ffmpeg")
+    def test_recorded_dialogue_is_pinned_and_never_synthesized(self):
+        self.noise(self.lines[0].cached(self.voice, self.root))
+        track = self.root / "dialogue.wav"
+        self.noise(track)
+        digest = vox.sha(track)
+        self.entries[1]["recording_sha256"] = digest
+        lines = vox.parse(self.text, self.entries)
+        target = lines[1].cached(self.voice, self.root)
+        self.assertEqual(target.name, digest + ".wav")
+        with patch("vox.subprocess.run") as runner:
+            with self.assertRaisesRegex(ValueError, "готовый дубль"):
+                vox.generate(lines[1], target, track, 1)
+            runner.assert_not_called()
+        track.rename(target)
+        mixed = vox.assemble(self.source, lines, self.voice, self.root)
+        self.assertEqual(mixed["clips"][1]["audioSha256"], digest)
+        self.noise(target, silent=True)
+        with self.assertRaisesRegex(ValueError, "подменён"):
+            vox.assemble(self.source, lines, self.voice, self.root)
+        self.assertEqual(vox.sha(self.source.with_suffix(".wav")), mixed["wavSha256"])
 
     def test_truncated_input_is_rejected(self):
         path = self.root / "clip.wav"
